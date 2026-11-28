@@ -18,6 +18,7 @@ import "../styles/landing.css"
 import "../styles/landing-redesign.css"
 import "../styles/services.css"
 import FloatingWidgets from "./FloatingWidgets"
+import { BrandMark } from "./BrandLogo"
 
 const services = [
   {
@@ -78,9 +79,12 @@ export default function ServicesPage() {
         <div className="dc-header-inner">
           <Link className="dc-brand" to="/" aria-label="DentCare home">
             <span className="dc-brand-mark" aria-hidden="true">
-              <Stethoscope size={19} strokeWidth={2.1} />
+              <BrandMark size={18} />
             </span>
-            <span>DentCare</span>
+            <span className="dc-brand-word">
+              <strong>DentCare</strong>
+              <small>Practice workspace</small>
+            </span>
           </Link>
 
           <nav
@@ -215,7 +219,7 @@ export default function ServicesPage() {
       <footer className="dc-footer">
         <Link className="dc-brand" to="/" aria-label="DentCare home">
           <span className="dc-brand-mark" aria-hidden="true">
-            <Stethoscope size={18} />
+            <BrandMark size={16} />
           </span>
           <span>DentCare</span>
         </Link>
