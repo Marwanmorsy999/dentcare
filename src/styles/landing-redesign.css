@@ -1,0 +1,307 @@
+/* ——— Redesigned post-hero sections (less template, more intentional) ——— */
+
+.dc-care-header {
+  max-width: 640px;
+  margin-bottom: 56px;
+}
+.dc-care-header h2 {
+  margin: 0 0 18px;
+  font-size: clamp(40px, 4.6vw, 58px);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.dc-care-lead {
+  max-width: 480px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.dc-capability-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--border-soft);
+}
+.dc-capability {
+  display: flex;
+  gap: 16px;
+  padding: 28px 24px;
+  background: var(--panel);
+  transition: background 0.18s ease;
+}
+.dc-capability:hover {
+  background: color-mix(in srgb, var(--dc-blue-soft) 55%, var(--panel));
+}
+.dc-capability-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--dc-accent);
+  background: var(--dc-blue-soft);
+}
+.dc-capability h3 {
+  margin: 0 0 6px;
+  font-family: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.dc-capability p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Patient portal refinements */
+.dc-workspace-copy .dc-benefits li {
+  gap: 12px;
+}
+.dc-workspace-copy .dc-benefits svg {
+  flex-shrink: 0;
+  color: #c9e0c9;
+}
+.dc-preview-plan-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: #30435f;
+  font-size: 10px;
+  font-weight: 700;
+}
+.dc-preview-plan-head span:last-child {
+  color: #71819b;
+  font-weight: 500;
+}
+.dc-preview-step {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: #42536c;
+  font-size: 11px;
+}
+.dc-step-num {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #d1ddf2;
+  color: #526b95;
+  background: #f3f6fc;
+  font-size: 10px;
+  font-weight: 700;
+}
+.dc-preview-step.is-done .dc-step-num {
+  border: 0;
+  color: #fff;
+  background: #2459da;
+}
+.dc-step-status {
+  color: #7d8ba3;
+  font-size: 10px;
+}
+
+/* Fohoos section */
+.dc-fohoos-section {
+  padding-top: 100px;
+  padding-bottom: 100px;
+}
+.dc-fohoos-inner {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: clamp(40px, 7vw, 90px);
+  align-items: center;
+}
+.dc-fohoos-copy h2 {
+  margin: 0 0 18px;
+  font-size: clamp(38px, 4.3vw, 54px);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.dc-fohoos-copy p {
+  max-width: 440px;
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.dc-fohoos-card {
+  padding: 28px 26px;
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: 0 18px 40px -28px rgba(16, 39, 80, 0.25);
+}
+.dc-fohoos-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.dc-fohoos-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--dc-accent);
+  background: var(--dc-blue-soft);
+}
+.dc-fohoos-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--dc-blue-soft);
+  color: var(--dc-accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+.dc-fohoos-flow {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.dc-fohoos-flow span {
+  color: var(--dc-accent);
+  margin: 0 6px;
+}
+.dc-fohoos-desc {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Assistant / Q&A */
+.dc-assistant-section {
+  padding-top: 100px;
+  padding-bottom: 40px;
+}
+.dc-assistant-header {
+  max-width: 560px;
+  margin-bottom: 48px;
+}
+.dc-assistant-header h2 {
+  margin: 0 0 16px;
+  font-size: clamp(38px, 4.3vw, 54px);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.dc-assistant-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.dc-qa-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 48px;
+  border-top: 1px solid var(--border);
+}
+.dc-qa-item {
+  padding: 28px 0;
+  border-bottom: 1px solid var(--border);
+}
+.dc-qa-item h3 {
+  margin: 0 0 10px;
+  font-family: "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.dc-qa-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+/* CTA refinement */
+.dc-cta-inner {
+  position: relative;
+  z-index: 1;
+}
+.dc-cta-section .dc-button {
+  margin-top: 8px;
+}
+
+/* Dark mode for new pieces */
+html[data-theme="dark"] .dc-capability {
+  background: var(--panel);
+}
+html[data-theme="dark"] .dc-capability:hover {
+  background: color-mix(in srgb, var(--dc-blue-soft) 70%, var(--panel));
+}
+html[data-theme="dark"] .dc-fohoos-card {
+  background: var(--panel);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Responsive */
+@media (max-width: 1020px) {
+  .dc-capability-list {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dc-fohoos-inner {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .dc-qa-list {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .dc-capability-list {
+    grid-template-columns: 1fr;
+  }
+  .dc-care-header {
+    margin-bottom: 36px;
+  }
+  .dc-fohoos-section,
+  .dc-assistant-section {
+    padding-top: 72px;
+    padding-bottom: 72px;
+  }
+  .dc-qa-item {
+    padding: 22px 0;
+  }
+}
+
+/* Heading color consistency for new sections */
+.dental-site:not(.fohoos-site) .dc-care-header h2,
+.dental-site:not(.fohoos-site) .dc-fohoos-copy h2,
+.dental-site:not(.fohoos-site) .dc-assistant-header h2 {
+  color: #17294a;
+}
+.dental-site:not(.fohoos-site) .dc-care-header h2 em,
+.dental-site:not(.fohoos-site) .dc-fohoos-copy h2 em,
+.dental-site:not(.fohoos-site) .dc-assistant-header h2 em {
+  color: #2459da;
+}
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-care-header h2,
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-fohoos-copy h2,
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-assistant-header h2 {
+  color: #e8efff;
+}
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-care-header h2 em,
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-fohoos-copy h2 em,
+html[data-theme="dark"] .dental-site:not(.fohoos-site) .dc-assistant-header h2 em {
+  color: #a9c0ff;
+}
