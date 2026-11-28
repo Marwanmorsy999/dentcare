@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
-  Check,
   ClipboardList,
   FileText,
   FlaskConical,
@@ -21,36 +20,36 @@ import {
 import { useTheme } from "../app/theme"
 import "../styles/landing.css"
 
-const modules = [
+const capabilities = [
   {
     icon: CalendarDays,
     title: "Appointments",
-    text: "Schedule visits, manage requests, and keep follow-ups visible.",
+    text: "See the day clearly, from booking to follow-up.",
   },
   {
     icon: Users,
     title: "Patient records",
-    text: "Review patient details and visit history in one record.",
+    text: "Keep details and visit history together.",
   },
   {
     icon: ClipboardList,
     title: "Treatment plans",
-    text: "Organize proposed care and next steps for patient review.",
+    text: "Make proposed care and next steps easy to follow.",
   },
   {
     icon: FileText,
     title: "Clinical notes",
-    text: "Document decisions, visits, and progress as care continues.",
+    text: "Keep decisions and progress close to the record.",
   },
   {
     icon: ImageIcon,
-    title: "Imaging & diagnostics",
-    text: "Keep dental images alongside the patient history and plan.",
+    title: "Imaging",
+    text: "Review dental images in their clinical context.",
   },
   {
     icon: ShieldCheck,
-    title: "Role-based access",
-    text: "Give each team role and patients an appropriate view.",
+    title: "Patient access",
+    text: "Give teams and patients the right view of care.",
   },
 ]
 
@@ -58,24 +57,362 @@ const questions = [
   {
     question: "Can patients review their treatment plan?",
     answer:
-      "Yes. The patient portal brings appointments, treatment plans, notes, and imaging into one place for patients to review.",
+      "Yes. The patient portal shows appointments and treatment steps patients can review.",
   },
   {
     question: "Where do clinicians find notes and imaging?",
     answer:
-      "Clinical notes and images stay alongside the patient record, so the care team can review the relevant visit context together.",
+      "They stay alongside the patient record, keeping relevant visit context together.",
   },
   {
-    question: "Who handles lab and radiology bookings?",
+    question: "How does Fohoos fit into the workflow?",
     answer:
-      "Fohoos handles provider discovery and booking. The patient-directed workflow does not sync accounts or send patient records.",
+      "Fohoos manages provider discovery and bookings. Patient records are not synced.",
   },
   {
-    question: "Does the Assistant give dental advice?",
+    question: "Does DentCare Assistant give dental advice?",
     answer:
-      "No. DentCare Assistant covers product and workflow questions. Diagnosis and treatment decisions stay with a qualified dental professional.",
+      "No. It answers product questions; clinical decisions stay with the care team.",
   },
 ]
+
+function ProductScreenshot({
+  src,
+  alt,
+  label,
+  className = "",
+  priority = false,
+}: {
+  src: string
+  alt: string
+  label: string
+  className?: string
+  priority?: boolean
+}) {
+  return (
+    <figure className={`dc-product-shot ${className}`}>
+      <div className="dc-product-chrome" aria-hidden="true">
+        <span className="dc-product-status-dot" />
+        <span className="dc-product-chrome-label">DentCare workspace</span>
+        <span className="dc-product-chrome-mode">Sample view</span>
+      </div>
+      <img
+        src={src}
+        alt={alt}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
+        decoding="async"
+      />
+      <figcaption>
+        <span>{label}</span>
+        <span>Fictional sample data</span>
+      </figcaption>
+    </figure>
+  )
+}
+
+function HeroSection({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
+  return (
+    <section className="dc-home-hero" aria-labelledby="hero-title">
+      <div className="dc-home-hero-inner">
+        <div className="dc-home-hero-copy">
+          <span className="dc-home-eyebrow">
+            <Stethoscope size={15} aria-hidden="true" />
+            Practice management, made clear
+          </span>
+          <h1 id="hero-title">
+            Your entire practice <em>in one calm workspace.</em>
+          </h1>
+          <p className="dc-home-hero-description">
+            Manage appointments, patient records, treatment plans, and imaging —
+            all organized around the patient, not the software.
+          </p>
+          <div className="dc-home-actions">
+            <button
+              className="dc-home-button dc-home-button-primary"
+              onClick={onOpenWorkspace}
+            >
+              Open the workspace <ArrowRight size={17} aria-hidden="true" />
+            </button>
+            <Link className="dc-home-text-link" to="/integrations/fohoos">
+              See how Fohoos fits in <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="dc-home-human-note">
+            <img src="/dental-care-exam.png" alt="" aria-hidden="true" />
+            <span>
+              <strong>Built around the people behind every visit</strong>
+              <small>A more considered day for your whole team.</small>
+            </span>
+          </div>
+        </div>
+
+        <ProductScreenshot
+          className="dc-home-hero-shot"
+          src="/dentcare-workspace-preview.png"
+          alt="DentCare practice dashboard showing today's schedule and clinical actions, using fictional sample data."
+          label="A clear view of the day"
+          priority
+        />
+      </div>
+
+      <div className="dc-home-proof" aria-label="DentCare highlights">
+        <div className="dc-home-proof-point">
+          <Users size={19} aria-hidden="true" />
+          <span>Built for dental teams</span>
+        </div>
+        <div className="dc-home-proof-point">
+          <ShieldCheck size={19} aria-hidden="true" />
+          <span>Patient portal included</span>
+        </div>
+        <div className="dc-home-proof-point">
+          <FlaskConical size={19} aria-hidden="true" />
+          <span>Clear handoff to diagnostics</span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function CareSection() {
+  return (
+    <section className="dc-home-care" id="care" aria-labelledby="care-title">
+      <div className="dc-home-care-inner">
+        <ProductScreenshot
+          className="dc-home-record-shot"
+          src="/dentcare-patient-record-preview.png"
+          alt="DentCare patient record with a care summary, record tabs, and clinical history. The displayed patient information is fictional."
+          label="The patient record, in context"
+        />
+
+        <div className="dc-home-care-copy">
+          <span className="dc-home-eyebrow">One record, a clearer picture</span>
+          <h2 id="care-title">
+            Less time finding things. <em>More time for care.</em>
+          </h2>
+          <p>
+            The workspace follows the patient journey, so the details your team
+            needs stay close to the work at hand.
+          </p>
+          <ul className="dc-home-capabilities">
+            {capabilities.map((capability) => (
+              <li key={capability.title}>
+                <span className="dc-home-capability-icon">
+                  <capability.icon size={17} aria-hidden="true" />
+                </span>
+                <span>
+                  <strong>{capability.title}</strong>
+                  <small>{capability.text}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function PatientPortalCard() {
+  return (
+    <div
+      className="dc-home-portal-card"
+      role="img"
+      aria-label="Sample patient portal showing an upcoming appointment, a two-step care plan, and a message from the practice."
+    >
+      <div className="dc-home-portal-header">
+        <span className="dc-home-portal-brand">
+          <span className="dc-home-portal-mark">
+            <Stethoscope size={14} aria-hidden="true" />
+          </span>
+          DentCare <small>Patient portal</small>
+        </span>
+        <span className="dc-home-portal-avatar" aria-hidden="true">
+          M
+        </span>
+      </div>
+      <div className="dc-home-portal-body">
+        <span className="dc-home-portal-kicker">YOUR CARE, AT A GLANCE</span>
+        <h3>Your next visit</h3>
+        <div className="dc-home-visit-card">
+          <span className="dc-home-visit-icon">
+            <CalendarDays size={19} aria-hidden="true" />
+          </span>
+          <span>
+            <small>MONDAY · 9:30 AM</small>
+            <strong>Routine check-up</strong>
+            <small>With your dental care team</small>
+          </span>
+          <ArrowUpRight size={17} aria-hidden="true" />
+        </div>
+        <div className="dc-home-plan-card">
+          <div className="dc-home-plan-heading">
+            <strong>Your care plan</strong>
+            <span>Step 1 of 2</span>
+          </div>
+          <div className="dc-home-plan-step is-complete">
+            <span aria-hidden="true">1</span>
+            <span>Examination and imaging</span>
+            <small>Reviewed</small>
+          </div>
+          <div className="dc-home-plan-step">
+            <span aria-hidden="true">2</span>
+            <span>Discuss next steps</span>
+            <small>Upcoming</small>
+          </div>
+        </div>
+        <div className="dc-home-portal-message">
+          <span className="dc-home-message-dot" />
+          Your practice has shared an update
+          <ArrowRight size={14} aria-hidden="true" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PatientExperienceSection() {
+  return (
+    <section
+      className="dc-home-patient-band"
+      id="workspace"
+      aria-labelledby="patient-title"
+    >
+      <div className="dc-home-patient-inner">
+        <div className="dc-home-patient-copy">
+          <span className="dc-home-eyebrow">
+            <Users size={15} aria-hidden="true" /> A portal for the patient
+          </span>
+          <h2 id="patient-title">
+            Help patients see <em>what comes next.</em>
+          </h2>
+          <p>
+            Give patients a calmer way to follow appointments and care plans,
+            while your team keeps the full clinical picture in DentCare.
+          </p>
+          <ul className="dc-home-patient-points">
+            <li>Upcoming appointments and care steps</li>
+            <li>Notes and imaging in one patient view</li>
+            <li>A clear line between team and patient access</li>
+          </ul>
+        </div>
+        <PatientPortalCard />
+      </div>
+    </section>
+  )
+}
+
+const fohoosSteps = [
+  {
+    number: "01",
+    title: "Find a provider",
+    text: "The patient uses Fohoos to find a lab or radiology provider.",
+  },
+  {
+    number: "02",
+    title: "Manage the booking",
+    text: "Fohoos handles provider details and the booking itself.",
+  },
+  {
+    number: "03",
+    title: "Continue care in DentCare",
+    text: "The practice keeps the care plan and clinical record in DentCare.",
+  },
+]
+
+function FohoosSection() {
+  return (
+    <section
+      className="dc-home-fohoos"
+      id="integrations"
+      aria-labelledby="fohoos-title"
+    >
+      <div className="dc-home-fohoos-heading">
+        <div>
+          <span className="dc-home-eyebrow">
+            <FlaskConical size={15} aria-hidden="true" /> Connected care
+          </span>
+          <h2 id="fohoos-title">
+            A clear handoff to <em>diagnostic services.</em>
+          </h2>
+        </div>
+        <p>
+          Patients can use Fohoos to find and book diagnostic services. The
+          handoff stays patient-directed: DentCare does not sync accounts or
+          send patient records.
+        </p>
+      </div>
+
+      <ol className="dc-home-fohoos-steps">
+        {fohoosSteps.map((step) => (
+          <li key={step.number}>
+            <span className="dc-home-step-number">{step.number}</span>
+            <h3>{step.title}</h3>
+            <p>{step.text}</p>
+          </li>
+        ))}
+      </ol>
+
+      <Link className="dc-home-button dc-home-button-secondary" to="/integrations/fohoos">
+        Explore the integration <ArrowRight size={17} aria-hidden="true" />
+      </Link>
+    </section>
+  )
+}
+
+function AssistantSection() {
+  return (
+    <section
+      className="dc-home-assistant"
+      id="assistant"
+      aria-labelledby="assistant-title"
+    >
+      <div className="dc-home-assistant-intro">
+        <span className="dc-home-eyebrow">
+          <Sparkles size={15} aria-hidden="true" /> DentCare Assistant
+        </span>
+        <h2 id="assistant-title">
+          Product answers, <em>plain and simple.</em>
+        </h2>
+        <p>
+          Quick guidance on the workspace, patient access, and connected care.
+          Clinical decisions stay with qualified professionals.
+        </p>
+        <span className="dc-home-assistant-note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          Product guidance, not a diagnosis
+        </span>
+      </div>
+      <div className="dc-home-answer-grid">
+        {questions.map((item) => (
+          <article className="dc-home-answer" key={item.question}>
+            <h3>{item.question}</h3>
+            <p>{item.answer}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function FinalCallToAction({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
+  return (
+    <section className="dc-home-cta" aria-labelledby="cta-title">
+      <span className="dc-home-eyebrow">Care, connected around the patient</span>
+      <h2 id="cta-title">Continue to your workspace.</h2>
+      <p>Appointments, records, plans, and imaging — in one calm place.</p>
+      <button
+        className="dc-home-button dc-home-button-primary"
+        onClick={onOpenWorkspace}
+      >
+        Open the workspace <ArrowRight size={17} aria-hidden="true" />
+      </button>
+      <small>
+        Already using DentCare? <Link to="/login">Sign in</Link>
+      </small>
+    </section>
+  )
+}
 
 export default function LandingPage() {
   const navigate = useNavigate()
@@ -92,7 +429,7 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="dental-site" id="top">
+    <div className="dental-site dc-home" id="top">
       <a className="dc-skip-link" href="#main-content">
         Skip to content
       </a>
@@ -111,17 +448,17 @@ export default function LandingPage() {
             aria-label="Main navigation"
           >
             <a href="#care" onClick={closeMenu}>
-              Platform
+              The workspace
             </a>
             <a href="#workspace" onClick={closeMenu}>
-              Workspace
+              Patient portal
+            </a>
+            <a href="#integrations" onClick={closeMenu}>
+              Fohoos
             </a>
             <a href="#assistant" onClick={closeMenu}>
-              Assistant
+              Questions
             </a>
-            <Link to="/integrations/fohoos" onClick={closeMenu}>
-              Fohoos integration
-            </Link>
           </nav>
 
           <div className="dc-header-actions">
@@ -133,13 +470,17 @@ export default function LandingPage() {
               }
               title={isDark ? "Light mode" : "Dark mode"}
             >
-              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+              {isDark ? (
+                <Sun size={17} aria-hidden="true" />
+              ) : (
+                <Moon size={17} aria-hidden="true" />
+              )}
             </button>
             <button
               className="dc-button dc-button-small"
               onClick={openWorkspace}
             >
-              Access workspace <ArrowUpRight size={16} />
+              Open workspace <ArrowUpRight size={16} aria-hidden="true" />
             </button>
             <button
               className="dc-menu-toggle"
@@ -150,281 +491,23 @@ export default function LandingPage() {
               aria-expanded={menuOpen}
               aria-controls="primary-navigation"
             >
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+              {menuOpen ? (
+                <X size={20} aria-hidden="true" />
+              ) : (
+                <Menu size={20} aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
       </header>
 
       <main id="main-content">
-        <section className="dc-hero" aria-labelledby="hero-title">
-          <div className="dc-hero-inner">
-            <img
-              className="dc-hero-image"
-              src="/dental-care-hero.png"
-              alt="A patient smiling during a gentle dental checkup"
-              fetchPriority="high"
-            />
-            <div className="dc-hero-copy">
-              <span className="dc-eyebrow">
-                <Stethoscope size={15} /> Practice management for dental teams
-              </span>
-              <h1 id="hero-title">
-                Your practice,
-                <br />
-                <em>in one workspace.</em>
-              </h1>
-              <p className="dc-hero-description">
-                Manage appointments, patient records, treatment plans, and
-                imaging with focused views for your team and your patients.
-              </p>
-              <div className="dc-hero-actions">
-                <button className="dc-button" onClick={openWorkspace}>
-                  Open the workspace <ArrowRight size={17} />
-                </button>
-                <Link className="dc-text-link" to="/integrations/fohoos">
-                  Explore the Fohoos workflow <ArrowRight size={16} />
-                </Link>
-              </div>
-            </div>
-            <div className="dc-hero-caption">
-              <CalendarDays size={17} />
-              <span>Appointments · records · care plans</span>
-            </div>
-          </div>
-          <div className="dc-hero-bottom" aria-label="Platform highlights">
-            <span>
-              <Check size={15} /> Practice and patient workspaces
-            </span>
-            <span>
-              <Check size={15} /> Notes, plans, and imaging
-            </span>
-            <span>
-              <Check size={15} /> Patient-directed Fohoos handoff
-            </span>
-          </div>
-        </section>
-
-        <section
-          className="dc-section dc-care-section"
-          id="care"
-          aria-labelledby="care-title"
-        >
-          <div className="dc-section-heading">
-            <div>
-              <span className="dc-overline">Practice tools, in one place</span>
-              <h2 id="care-title">
-                One patient record.
-                <br />
-                <em>Every part of care.</em>
-              </h2>
-            </div>
-            <p>
-              Schedule visits, document care, and keep treatment plans and
-              imaging together around the patient record.
-            </p>
-          </div>
-          <div className="dc-module-grid">
-            {modules.map((module, index) => (
-              <article className="dc-module-card" key={module.title}>
-                <div className="dc-module-topline">
-                  <span className="dc-module-icon">
-                    <module.icon size={21} />
-                  </span>
-                  <span className="dc-module-index">0{index + 1}</span>
-                </div>
-                <h3>{module.title}</h3>
-                <p>{module.text}</p>
-                <span className="dc-module-arrow" aria-hidden="true">
-                  <ArrowUpRight size={17} />
-                </span>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section
-          className="dc-workspace-section"
-          id="workspace"
-          aria-labelledby="workspace-title"
-        >
-          <div className="dc-workspace-inner">
-            <div className="dc-workspace-copy">
-              <span className="dc-overline">A patient view of the plan</span>
-              <h2 id="workspace-title">
-                Help patients see
-                <br />
-                <em>what comes next.</em>
-              </h2>
-              <p>
-                Share upcoming visits and treatment steps through a focused
-                patient portal, while your team manages care in the workspace.
-              </p>
-              <ul className="dc-benefits">
-                <li>
-                  <span>
-                    <Check size={14} />
-                  </span>{" "}
-                  See upcoming appointments
-                </li>
-                <li>
-                  <span>
-                    <Check size={14} />
-                  </span>{" "}
-                  Review plans and clinical notes
-                </li>
-                <li>
-                  <span>
-                    <Check size={14} />
-                  </span>{" "}
-                  Access profile details and imaging
-                </li>
-              </ul>
-            </div>
-
-            <div
-              className="dc-portal-preview"
-              role="img"
-              aria-label="Sample patient portal showing an upcoming appointment and a two-step treatment plan"
-            >
-              <div className="dc-preview-topbar">
-                <span className="dc-preview-brand">
-                  <span className="dc-preview-mark">
-                    <Stethoscope size={14} />
-                  </span>{" "}
-                  DentCare
-                </span>
-                <span className="dc-preview-avatar" aria-hidden="true">
-                  A
-                </span>
-              </div>
-              <div className="dc-preview-content">
-                <span className="dc-preview-kicker">
-                  PATIENT PORTAL · SAMPLE VIEW
-                </span>
-                <h3>Appointments and care plan</h3>
-                <div className="dc-preview-appointment">
-                  <span className="dc-preview-calendar">
-                    <CalendarDays size={19} />
-                  </span>
-                  <span>
-                    <small>UPCOMING VISIT</small>
-                    <strong>Your next appointment</strong>
-                  </span>
-                  <ArrowUpRight size={17} />
-                </div>
-                <div className="dc-preview-plan">
-                  <div className="dc-plan-heading">
-                    <span>Treatment plan</span>
-                    <span>2 steps</span>
-                  </div>
-                  <div className="dc-plan-row completed">
-                    <span>
-                      <Check size={12} />
-                    </span>
-                    <span>Exam &amp; imaging</span>
-                    <small>Complete</small>
-                  </div>
-                  <div className="dc-plan-row upcoming">
-                    <span>2</span>
-                    <span>Follow-up visit</span>
-                    <small>Next</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="dc-integration-section"
-          id="integrations"
-          aria-labelledby="integration-title"
-        >
-          <div className="dc-integration-inner">
-            <div className="dc-integration-copy">
-              <span className="dc-overline">Fohoos referral workflow</span>
-              <h2 id="integration-title">
-                A clear handoff to
-                <br />
-                <em>diagnostic services.</em>
-              </h2>
-              <p>
-                Patients can use Fohoos to find and book lab tests or radiology.
-                Fohoos manages the booking; DentCare does not sync accounts or
-                send patient records in this workflow.
-              </p>
-              <Link className="dc-button" to="/integrations/fohoos">
-                Explore the integration <ArrowRight size={17} />
-              </Link>
-            </div>
-            <div className="dc-integration-card">
-              <div className="dc-integration-card-head">
-                <span className="dc-integration-icon">
-                  <FlaskConical size={20} />
-                </span>
-                <span className="dc-integration-status">Workflow overview</span>
-              </div>
-              <strong>
-                DentCare <ArrowRight size={15} /> Fohoos
-              </strong>
-              <p>
-                Care plans stay in DentCare. Patients use Fohoos to find a
-                provider and manage bookings.
-              </p>
-              <Link
-                to="/integrations/fohoos"
-                aria-label="View the Fohoos integration overview"
-              >
-                View workflow <ArrowUpRight size={15} />
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="dc-section dc-assistant-section"
-          id="assistant"
-          aria-labelledby="assistant-title"
-        >
-          <div className="dc-assistant-intro">
-            <span className="dc-overline">
-              <Sparkles size={15} /> DentCare Assistant
-            </span>
-            <h2 id="assistant-title">
-              Product answers,
-              <br />
-              <em>plain and simple.</em>
-            </h2>
-            <p>
-              Find quick guidance on appointments, patient records, and the
-              Fohoos workflow. Clinical decisions stay with the care team.
-            </p>
-            <div className="dc-assistant-note">
-              <ShieldCheck size={16} /> Product and workflow guidance—not a
-              diagnosis.
-            </div>
-          </div>
-          <div className="dc-answer-grid">
-            {questions.map((item) => (
-              <article className="dc-answer-card" key={item.question}>
-                <h3>{item.question}</h3>
-                <p>{item.answer}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="dc-cta-section" aria-labelledby="cta-title">
-          <span className="dc-overline">For current users</span>
-          <h2 id="cta-title">Continue to your workspace.</h2>
-          <p>
-            Sign in to open your practice tools or patient portal.
-          </p>
-          <button className="dc-button" onClick={openWorkspace}>
-            Sign in to DentCare <ArrowRight size={17} />
-          </button>
-        </section>
+        <HeroSection onOpenWorkspace={openWorkspace} />
+        <CareSection />
+        <PatientExperienceSection />
+        <FohoosSection />
+        <AssistantSection />
+        <FinalCallToAction onOpenWorkspace={openWorkspace} />
       </main>
 
       <footer className="dc-footer">
@@ -434,7 +517,7 @@ export default function LandingPage() {
           </span>
           <span>DentCare</span>
         </a>
-        <p>Patient information shown in interface examples is fictional.</p>
+        <p>Screenshots use fictional example data.</p>
         <Link className="dc-footer-link" to="/integrations/fohoos">
           Fohoos integration
         </Link>

@@ -12,80 +12,84 @@
   font-synthesis: none;
 
   /* Brand */
-  --navy: #163d39;
-  --blue: #2e7668;
-  --blue-dark: #245f54;
-  --blue-bright: #a7d6bd;
+  --brand-ink: #20382f;
+  --brand: #496d50;
+  --brand-strong: #36563d;
+  --brand-soft: #e7ede4;
+  --navy: var(--brand-ink);
+  --blue: var(--brand);
+  --blue-dark: var(--brand-strong);
+  --blue-bright: #c8a77c;
 
   /* Surfaces */
-  --canvas: #f3f4ee;
-  --surface: #f8f8f2;
+  --canvas: #f4f2ec;
+  --surface: #f8f7f2;
   --panel: #fffefa;
-  --panel-2: #f7f8f2;
-  --panel-3: #fcfcf7;
-  --sunken: #edf1e9;
-  --raise: #f4f6ef;
-  --raise-2: #e9efe7;
-  --tint-blue: #e7f1e8;
-  --tint-line: #c7ddcb;
-  --track: #e3ebe2;
+  --panel-2: #f7f6ef;
+  --panel-3: #fbfaf6;
+  --sunken: #ecebe3;
+  --raise: #f3f2eb;
+  --raise-2: #e9e9e0;
+  --tint-blue: var(--brand-soft);
+  --tint-line: #c9d6c7;
+  --track: #e0e5dc;
 
   /* Lines */
-  --border: #dce5dc;
-  --border-soft: #e7ece4;
-  --border-strong: #c3d2c4;
+  --border: #dce1d8;
+  --border-soft: #e8ebe4;
+  --border-strong: #c4cec2;
 
-  /* Text (all ≥ 4.5:1 on their light surfaces) */
-  --ink: #1d302b;
-  --ink-2: #425a52;
-  --muted: #5d736a;
-  --faint: #657b72;
-  --on-accent: #fff;
+  /* Text */
+  --ink: #202d26;
+  --ink-2: #46564c;
+  --muted: #5f6e63;
+  --faint: #738075;
+  --on-accent: #fffefa;
 
-  /* Status: fill / text / hairline */
-  --red: #cb4b52;
-  --red-ink: #ab3b42;
-  --red-bg: #fbeaec;
-  --red-line: #f3d2d4;
-  --green: #238965;
-  --green-ink: #1a7c58;
-  --green-bg: #e4f5ed;
-  --green-line: #cbe9dc;
-  --amber: #b7761e;
-  --amber-ink: #9a6413;
-  --amber-bg: #fbf0dc;
-  --amber-line: #f0ddb9;
-  --blue-ink: #276b5d;
-  --blue-bg: #e5f1e8;
-  --blue-line: #c9dfce;
+  /* Status */
+  --red: #c34e4e;
+  --red-ink: #a83b3b;
+  --red-bg: #fbeaea;
+  --red-line: #f0cdcd;
+  --green: #398064;
+  --green-ink: #286a50;
+  --green-bg: #e6f2e9;
+  --green-line: #cce2d0;
+  --amber: #a87532;
+  --amber-ink: #85581e;
+  --amber-bg: #f7efdf;
+  --amber-line: #e9d8b7;
+  --blue-ink: #365d40;
+  --blue-bg: #e7ede4;
+  --blue-line: #c9d6c7;
   --purple: #7552a8;
-  --gray-ink: #5d6c78;
-  --gray-bg: #eef1f4;
+  --gray-ink: #5c6860;
+  --gray-bg: #eef0ec;
 
-  /* Avatars + icon tiles: [gradient start, end, glyph] per hue */
-  --ava-from: #e4eee4;
-  --ava-to: #cfe2d2;
-  --ava-ink: #2d6959;
-  --ava-line: rgba(46, 118, 104, .16);
-  --tile-from: #e8f1e8;
-  --tile-to: #d7e8d8;
-  --tile-ink: #2b6a5d;
+  /* Avatars + icon tiles */
+  --ava-from: #e8eee5;
+  --ava-to: #d5e2d2;
+  --ava-ink: #3e6346;
+  --ava-line: rgba(73, 109, 80, .16);
+  --tile-from: #e9eee5;
+  --tile-to: #dbe6d7;
+  --tile-ink: #3e6346;
 
   /* Effects */
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 16px;
-  --sh-1: 0 1px 2px rgba(19, 44, 70, .05);
-  --sh-2: 0 1px 2px rgba(19, 44, 70, .04), 0 4px 10px -2px rgba(19, 44, 70, .06), 0 12px 24px -12px rgba(19, 44, 70, .12);
-  --sh-3: 0 2px 4px rgba(19, 44, 70, .04), 0 8px 18px -4px rgba(19, 44, 70, .08), 0 24px 48px -16px rgba(19, 44, 70, .18);
-  --sh-4: 0 4px 8px rgba(19, 44, 70, .06), 0 16px 32px -8px rgba(19, 44, 70, .12), 0 40px 80px -24px rgba(19, 44, 70, .22);
-  --ring: 0 0 0 3px rgba(46, 118, 104, .2);
-  --glass: rgba(255, 255, 250, .84);
-  --glass-nav: rgba(243, 244, 238, .9);
-  --scrim: rgba(10, 28, 46, .48);
-  --scroll: #c3d0dd;
-  --sel: #cfe3f7;
-  --grad-hi: #f9fbfd;
+  --sh-1: 0 1px 2px rgba(32, 45, 38, .05);
+  --sh-2: 0 1px 2px rgba(32, 45, 38, .04), 0 4px 10px -2px rgba(32, 45, 38, .06), 0 12px 24px -12px rgba(32, 45, 38, .12);
+  --sh-3: 0 2px 4px rgba(32, 45, 38, .04), 0 8px 18px -4px rgba(32, 45, 38, .08), 0 24px 48px -16px rgba(32, 45, 38, .18);
+  --sh-4: 0 4px 8px rgba(32, 45, 38, .06), 0 16px 32px -8px rgba(32, 45, 38, .12), 0 40px 80px -24px rgba(32, 45, 38, .22);
+  --ring: 0 0 0 3px rgba(73, 109, 80, .2);
+  --glass: rgba(255, 254, 250, .86);
+  --glass-nav: rgba(244, 242, 236, .92);
+  --scrim: rgba(20, 34, 27, .48);
+  --scroll: #c4ccc2;
+  --sel: #dce8db;
+  --grad-hi: #fbfaf5;
 }
 
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent }
@@ -94,8 +98,8 @@ body {
   font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   background-image:
-    radial-gradient(1200px 600px at 10% -10%, rgba(42,109,181,.06), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(35,137,101,.04), transparent 60%);
+    radial-gradient(1200px 600px at 10% -10%, rgba(73,109,80,.05), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(200,167,124,.04), transparent 60%);
   background-attachment: fixed;
 }
 button, input, select, textarea { font: inherit }
