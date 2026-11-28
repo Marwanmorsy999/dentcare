@@ -21,36 +21,36 @@ import {
 import { useTheme } from "../app/theme"
 import "../styles/landing.css"
 
-const modules = [
+const capabilities = [
   {
     icon: CalendarDays,
     title: "Appointments",
-    text: "Schedule visits, manage requests, and keep follow-ups visible.",
+    text: "Schedule, reschedule, and track follow-ups without losing context.",
   },
   {
     icon: Users,
     title: "Patient records",
-    text: "Review patient details and visit history in one record.",
+    text: "One living record for history, visits, and clinical detail.",
   },
   {
     icon: ClipboardList,
     title: "Treatment plans",
-    text: "Organize proposed care and next steps for patient review.",
+    text: "Propose care, set next steps, and share them with the patient.",
   },
   {
     icon: FileText,
     title: "Clinical notes",
-    text: "Document decisions, visits, and progress as care continues.",
+    text: "Document decisions where the rest of the care team can find them.",
   },
   {
     icon: ImageIcon,
-    title: "Imaging & diagnostics",
-    text: "Keep dental images alongside the patient history and plan.",
+    title: "Imaging",
+    text: "Keep radiographs and photos attached to the relevant visit.",
   },
   {
     icon: ShieldCheck,
     title: "Role-based access",
-    text: "Give each team role and patients an appropriate view.",
+    text: "Dentists, reception, and patients each see the right surface.",
   },
 ]
 
@@ -58,22 +58,22 @@ const questions = [
   {
     question: "Can patients review their treatment plan?",
     answer:
-      "Yes. The patient portal brings appointments, treatment plans, notes, and imaging into one place for patients to review.",
+      "Yes. The patient portal surfaces appointments, plans, notes, and imaging in one focused view.",
   },
   {
     question: "Where do clinicians find notes and imaging?",
     answer:
-      "Clinical notes and images stay alongside the patient record, so the care team can review the relevant visit context together.",
+      "Directly on the patient record, next to the visit they belong to.",
   },
   {
     question: "Who handles lab and radiology bookings?",
     answer:
-      "Fohoos handles provider discovery and booking. The patient-directed workflow does not sync accounts or send patient records.",
+      "Fohoos. Patients discover and book providers there. DentCare keeps the care plan; nothing is synced or transferred.",
   },
   {
     question: "Does the Assistant give dental advice?",
     answer:
-      "No. DentCare Assistant covers product and workflow questions. Diagnosis and treatment decisions stay with a qualified dental professional.",
+      "No. It answers product and workflow questions only. Clinical decisions stay with the care team.",
   },
 ]
 
@@ -157,6 +157,7 @@ export default function LandingPage() {
       </header>
 
       <main id="main-content">
+        {/* HERO — kept as-is */}
         <section className="dc-hero" aria-labelledby="hero-title">
           <div className="dc-hero-inner">
             <img
@@ -205,44 +206,41 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* CAPABILITIES — redesigned, less card-grid */}
         <section
           className="dc-section dc-care-section"
           id="care"
           aria-labelledby="care-title"
         >
-          <div className="dc-section-heading">
-            <div>
-              <span className="dc-overline">Practice tools, in one place</span>
-              <h2 id="care-title">
-                One patient record.
-                <br />
-                <em>Every part of care.</em>
-              </h2>
-            </div>
-            <p>
-              Schedule visits, document care, and keep treatment plans and
-              imaging together around the patient record.
+          <div className="dc-care-header">
+            <span className="dc-overline">What stays together</span>
+            <h2 id="care-title">
+              One patient record.
+              <br />
+              Everything around it.
+            </h2>
+            <p className="dc-care-lead">
+              Scheduling, documentation, plans, and imaging live in the same
+              place so the team stops hunting across tools.
             </p>
           </div>
-          <div className="dc-module-grid">
-            {modules.map((module, index) => (
-              <article className="dc-module-card" key={module.title}>
-                <div className="dc-module-topline">
-                  <span className="dc-module-icon">
-                    <module.icon size={21} />
-                  </span>
-                  <span className="dc-module-index">0{index + 1}</span>
-                </div>
-                <h3>{module.title}</h3>
-                <p>{module.text}</p>
-                <span className="dc-module-arrow" aria-hidden="true">
-                  <ArrowUpRight size={17} />
+
+          <div className="dc-capability-list">
+            {capabilities.map((item) => (
+              <div className="dc-capability" key={item.title}>
+                <span className="dc-capability-icon" aria-hidden="true">
+                  <item.icon size={20} strokeWidth={1.9} />
                 </span>
-              </article>
+                <div>
+                  <h3>{item.title}</h3>
+                  <p>{item.text}</p>
+                </div>
+              </div>
             ))}
           </div>
         </section>
 
+        {/* PATIENT PORTAL — refined */}
         <section
           className="dc-workspace-section"
           id="workspace"
@@ -250,34 +248,35 @@ export default function LandingPage() {
         >
           <div className="dc-workspace-inner">
             <div className="dc-workspace-copy">
-              <span className="dc-overline">A patient view of the plan</span>
+              <span className="dc-overline">Patient portal</span>
               <h2 id="workspace-title">
-                Help patients see
+                Patients see
                 <br />
-                <em>what comes next.</em>
+                <em>what happens next.</em>
               </h2>
               <p>
-                Share upcoming visits and treatment steps through a focused
-                patient portal, while your team manages care in the workspace.
+                Upcoming visits, treatment steps, and key notes in a focused
+                view. Your team works in the full workspace; patients get only
+                what they need.
               </p>
               <ul className="dc-benefits">
                 <li>
                   <span>
                     <Check size={14} />
-                  </span>{" "}
-                  See upcoming appointments
+                  </span>
+                  Upcoming appointments
                 </li>
                 <li>
                   <span>
                     <Check size={14} />
-                  </span>{" "}
-                  Review plans and clinical notes
+                  </span>
+                  Treatment plan steps
                 </li>
                 <li>
                   <span>
                     <Check size={14} />
-                  </span>{" "}
-                  Access profile details and imaging
+                  </span>
+                  Relevant notes and imaging
                 </li>
               </ul>
             </div>
@@ -291,7 +290,7 @@ export default function LandingPage() {
                 <span className="dc-preview-brand">
                   <span className="dc-preview-mark">
                     <Stethoscope size={14} />
-                  </span>{" "}
+                  </span>
                   DentCare
                 </span>
                 <span className="dc-preview-avatar" aria-hidden="true">
@@ -299,36 +298,32 @@ export default function LandingPage() {
                 </span>
               </div>
               <div className="dc-preview-content">
-                <span className="dc-preview-kicker">
-                  PATIENT PORTAL · SAMPLE VIEW
-                </span>
-                <h3>Appointments and care plan</h3>
+                <span className="dc-preview-kicker">Patient portal</span>
+                <h3>Appointments & care plan</h3>
                 <div className="dc-preview-appointment">
                   <span className="dc-preview-calendar">
-                    <CalendarDays size={19} />
+                    <CalendarDays size={18} />
                   </span>
                   <span>
-                    <small>UPCOMING VISIT</small>
+                    <small>Upcoming</small>
                     <strong>Your next appointment</strong>
                   </span>
-                  <ArrowUpRight size={17} />
+                  <ArrowUpRight size={16} />
                 </div>
                 <div className="dc-preview-plan">
-                  <div className="dc-plan-heading">
+                  <div className="dc-preview-plan-head">
                     <span>Treatment plan</span>
                     <span>2 steps</span>
                   </div>
-                  <div className="dc-plan-row completed">
-                    <span>
-                      <Check size={12} />
-                    </span>
-                    <span>Exam &amp; imaging</span>
-                    <small>Complete</small>
+                  <div className="dc-preview-step is-done">
+                    <span className="dc-step-num">1</span>
+                    <span>Exam & imaging</span>
+                    <span className="dc-step-status">Done</span>
                   </div>
-                  <div className="dc-plan-row upcoming">
-                    <span>2</span>
+                  <div className="dc-preview-step">
+                    <span className="dc-step-num">2</span>
                     <span>Follow-up visit</span>
-                    <small>Next</small>
+                    <span className="dc-step-status">Next</span>
                   </div>
                 </div>
               </div>
@@ -336,94 +331,88 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section
-          className="dc-integration-section"
-          id="integrations"
-          aria-labelledby="integration-title"
-        >
-          <div className="dc-integration-inner">
-            <div className="dc-integration-copy">
-              <span className="dc-overline">Fohoos referral workflow</span>
-              <h2 id="integration-title">
-                A clear handoff to
+        {/* FOHOOS — distinct treatment */}
+        <section className="dc-section dc-fohoos-section" aria-labelledby="fohoos-title">
+          <div className="dc-fohoos-inner">
+            <div className="dc-fohoos-copy">
+              <span className="dc-overline">Referral workflow</span>
+              <h2 id="fohoos-title">
+                A clear handoff
                 <br />
-                <em>diagnostic services.</em>
+                to diagnostics.
               </h2>
               <p>
-                Patients can use Fohoos to find and book lab tests or radiology.
-                Fohoos manages the booking; DentCare does not sync accounts or
-                send patient records in this workflow.
+                Patients use Fohoos to find and book lab tests or radiology.
+                Fohoos owns the booking. DentCare keeps the care plan. No
+                account syncing, no record transfer.
               </p>
               <Link className="dc-button" to="/integrations/fohoos">
-                Explore the integration <ArrowRight size={17} />
+                Explore the integration <ArrowRight size={16} />
               </Link>
             </div>
-            <div className="dc-integration-card">
-              <div className="dc-integration-card-head">
-                <span className="dc-integration-icon">
+
+            <div className="dc-fohoos-card">
+              <div className="dc-fohoos-card-top">
+                <span className="dc-fohoos-icon">
                   <FlaskConical size={20} />
                 </span>
-                <span className="dc-integration-status">Workflow overview</span>
+                <span className="dc-fohoos-badge">Workflow</span>
               </div>
-              <strong>
-                DentCare <ArrowRight size={15} /> Fohoos
-              </strong>
-              <p>
-                Care plans stay in DentCare. Patients use Fohoos to find a
-                provider and manage bookings.
+              <p className="dc-fohoos-flow">
+                DentCare <span aria-hidden="true">→</span> Fohoos
               </p>
-              <Link
-                to="/integrations/fohoos"
-                aria-label="View the Fohoos integration overview"
-              >
+              <p className="dc-fohoos-desc">
+                Care plan stays here. Patient discovers a provider and books
+                on Fohoos.
+              </p>
+              <Link to="/integrations/fohoos" className="dc-text-link">
                 View workflow <ArrowUpRight size={15} />
               </Link>
             </div>
           </div>
         </section>
 
+        {/* ASSISTANT — cleaner Q&A */}
         <section
           className="dc-section dc-assistant-section"
           id="assistant"
           aria-labelledby="assistant-title"
         >
-          <div className="dc-assistant-intro">
+          <div className="dc-assistant-header">
             <span className="dc-overline">
-              <Sparkles size={15} /> DentCare Assistant
+              <Sparkles size={14} /> DentCare Assistant
             </span>
             <h2 id="assistant-title">
               Product answers,
               <br />
-              <em>plain and simple.</em>
+              nothing clinical.
             </h2>
             <p>
-              Find quick guidance on appointments, patient records, and the
-              Fohoos workflow. Clinical decisions stay with the care team.
+              Quick guidance on how the workspace and Fohoos flow work.
+              Diagnosis and treatment stay with the care team.
             </p>
-            <div className="dc-assistant-note">
-              <ShieldCheck size={16} /> Product and workflow guidance—not a
-              diagnosis.
-            </div>
           </div>
-          <div className="dc-answer-grid">
+
+          <div className="dc-qa-list">
             {questions.map((item) => (
-              <article className="dc-answer-card" key={item.question}>
+              <div className="dc-qa-item" key={item.question}>
                 <h3>{item.question}</h3>
                 <p>{item.answer}</p>
-              </article>
+              </div>
             ))}
           </div>
         </section>
 
+        {/* CTA */}
         <section className="dc-cta-section" aria-labelledby="cta-title">
-          <span className="dc-overline">For current users</span>
-          <h2 id="cta-title">Continue to your workspace.</h2>
-          <p>
-            Sign in to open your practice tools or patient portal.
-          </p>
-          <button className="dc-button" onClick={openWorkspace}>
-            Sign in to DentCare <ArrowRight size={17} />
-          </button>
+          <div className="dc-cta-inner">
+            <span className="dc-overline">Ready when you are</span>
+            <h2 id="cta-title">Open your workspace.</h2>
+            <p>Sign in to the practice tools or patient portal.</p>
+            <button className="dc-button" onClick={openWorkspace}>
+              Sign in to DentCare <ArrowRight size={17} />
+            </button>
+          </div>
         </section>
       </main>
 
