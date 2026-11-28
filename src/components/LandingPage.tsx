@@ -21,6 +21,7 @@ import {
 import { useTheme } from "../app/theme"
 import "../styles/landing.css"
 import "../styles/landing-redesign.css"
+import FloatingWidgets from "./FloatingWidgets"
 
 const capabilities = [
   {
@@ -109,11 +110,14 @@ export default function LandingPage() {
           <nav
             className={`dc-nav-links${menuOpen ? " is-open" : ""}`}
             id="primary-navigation"
-            aria-label
+            aria-label="Main navigation"
           >
             <a href="#care" onClick={closeMenu}>
               Platform
             </a>
+            <Link to="/services" onClick={closeMenu}>
+              Services
+            </Link>
             <a href="#workspace" onClick={closeMenu}>
               Workspace
             </a>
@@ -424,6 +428,8 @@ export default function LandingPage() {
         </Link>
         <span className="dc-footer-year">© 2026 DentCare</span>
       </footer>
+
+      <FloatingWidgets />
     </div>
   )
 }
