@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { createBrowserRouter, Navigate, useOutletContext } from "react-router"
 import { AppShell } from "../components/Shell"
+import Landing from "../components/LandingPage"
 import {
   AccessRoles,
   Appointments,
@@ -11,7 +12,6 @@ import {
   CreateTreatmentPlan,
   Dashboard,
   DentalChart,
-  Landing,
   Imaging,
   Login,
   ManageAppointment,
