@@ -388,7 +388,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 .section-head h2 { margin: 0 }
 .section-head button, .text-link {
   border: 0; background: none; color: var(--blue); font-weight: 600;
-  font-size: 12.5px; display: flex; align-items: center; gap: 4px; cursor: pointer;
+  font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
   border-radius: 6px;
 }
 .section-head button:hover, .text-link:hover { color: var(--blue-dark); text-decoration: underline }
@@ -1463,6 +1463,11 @@ html[data-theme] .odon-scope .perio-summary-card { padding: 14px 16px }
   .stat { padding: 16px 18px }
   .user-table .table-head, .user-table button { min-width: 560px }
   .appointment-detail .btn, .request-mini .btn { width: 100%; justify-content: center }
+  /* Patient rows: keep the name readable — drop the clinician column and the
+     arrow instead of letting the name wrap mid-word. */
+  .patient-row { grid-template-columns: minmax(0,1fr) auto auto }
+  .patient-row .patient-clinician { display: none }
+  .patient-row .row-arrow { display: none }
 }
 
 @media (max-width: 480px) {
