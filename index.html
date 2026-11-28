@@ -1,10 +1,14 @@
 <!doctype html>
-<html lang="<!-- figma:lang -->">
+<html lang="en">
   <head>
-    <!-- figma:head-start -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title><!-- figma:title --></title>
+    <meta
+      name="description"
+      content="DentCare — an educational dental practice management demo with multi-role workspaces, odontogram charting, scheduling, billing and a patient portal."
+    />
+    <meta name="theme-color" content="#16324c" />
+    <title>DentCare · Dental practice management</title>
     <script>
       // Decide the theme before first paint so a dark-mode reload never flashes white.
       var stored = localStorage.getItem("dentcare-theme");
@@ -14,12 +18,9 @@
       document.documentElement.dataset.theme = dark ? "dark" : "light";
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
     </script>
-    <!-- figma:head-end -->
   </head>
   <body>
-    <!-- figma:body-start -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <!-- figma:body-end -->
   </body>
 </html>

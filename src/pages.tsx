@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentProps } from "react"
-import { Link, Navigate, useNavigate, useParams } from "react-router"
+import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router"
 import {
   OdontogramShell,
   disablePersistence,
@@ -19,7 +19,6 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUp,
   Building2,
   CalendarDays,
   Check,
@@ -203,11 +202,8 @@ function NoPatientSelected({ purpose }: { purpose?: string } = {}) {
         </Notice>
         <PatientTable caption="Pick one of the patients below to continue." />
         <div className="form-actions">
-          <Link to="/patients">
-            <Button variant="secondary">
-              <Users size={16} /> Open full patient list
-            </Button>
-          </Link>
+          <Link to="/patients" className="btn btn-secondary">
+              <Users size={16} /> Open full patient list</Link>
         </div>
       </Card>
     </>
@@ -319,11 +315,8 @@ function EmptyRecord({
         another patient.
       </p>
       {actionTo && actionLabel && (
-        <Link to={actionTo}>
-          <Button>
-            <Plus size={16} /> {actionLabel}
-          </Button>
-        </Link>
+        <Link to={actionTo} className="btn btn-primary">
+            <Plus size={16} /> {actionLabel}</Link>
       )}
     </Card>
   )
@@ -335,14 +328,12 @@ function StatCard({
   label,
   hint,
   tone,
-  trend,
 }: {
   icon: typeof Users
   value: string
   label: string
   hint: string
   tone: string
-  trend?: string
 }) {
   return (
     <Card className="stat">
@@ -350,14 +341,7 @@ function StatCard({
         <Icon size={21} />
       </span>
       <div>
-        <div className="stat-value-row">
-          <strong>{value}</strong>
-          {trend && (
-            <span className="stat-trend">
-              <ArrowUp size={11} /> {trend}
-            </span>
-          )}
-        </div>
+        <strong>{value}</strong>
         <span>{label}</span>
         <small>{hint}</small>
       </div>
@@ -630,7 +614,14 @@ export function Login() {
 
 export function Dashboard() {
   const navigate = useNavigate()
-  const role = localStorage.getItem("dentcare-role") as string || "dentist"
+  /* Read the live role from the shell's outlet context instead of a stale
+     localStorage snapshot: switching demo account updates the greeting
+     immediately, even when the new role lands on the same /dashboard route. */
+  const outlet = useOutletContext<{ role?: string }>()
+  const role =
+    outlet?.role ??
+    (localStorage.getItem("dentcare-role") as string | null) ??
+    "dentist"
   const hour = new Date().getHours()
   const timeOfDay =
     hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
@@ -649,12 +640,6 @@ export function Dashboard() {
           border-radius: 16px;
           padding: 6px 12px 2px;
           margin-bottom: 6px;
-        }
-        .stat-value-row { display: flex; align-items: center; gap: 10px; }
-        .stat-trend {
-          display: inline-flex; align-items: center; gap: 2px;
-          font-size: 11px; font-weight: 600; color: #1c8159;
-          background: rgba(35,137,101,.10); padding: 2px 7px; border-radius: 999px;
         }
         .schedule-empty {
           display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -684,7 +669,6 @@ export function Dashboard() {
           label="Registered patients"
           hint={`${patients.filter((p) => p.populated).length} with a clinical record`}
           tone="blue"
-          trend="+12%"
         />
         <StatCard
           icon={CalendarDays}
@@ -696,7 +680,6 @@ export function Dashboard() {
               : "No appointments booked"
           }
           tone="green"
-          trend="+8%"
         />
         <StatCard
           icon={Stethoscope}
@@ -704,7 +687,6 @@ export function Dashboard() {
           label="Active treatment plans"
           hint="2 procedures scheduled"
           tone="purple"
-          trend="+5%"
         />
         <StatCard
           icon={Clock}
@@ -712,7 +694,6 @@ export function Dashboard() {
           label="Requests awaiting review"
           hint="Not yet booked"
           tone="amber"
-          trend="+3%"
         />
       </div>
       <div className="dashboard-grid">
@@ -771,9 +752,9 @@ export function Dashboard() {
         <Card className="span-2">
           <SectionHead title="Active treatments" action="View plans" actionTo="/patients" />
           {patients.some((p) => p.populated) ? (
-            <Link className="treatment-progress" to="/patients/maya-bennett/treatment-plan">
+            <Link className="treatment-progress" to="/patients/ahmed-ali/treatment-plan">
               <span>Ahmed Ali · Caries management</span>
-              <b>2 of 4 planned (50%)</b>
+              <b>2 of 4 scheduled (50%)</b>
               <i>
                 <em />
               </i>
@@ -917,7 +898,6 @@ function PatientTable({ caption }: { caption?: string }) {
         >
           <option>All clinicians</option>
           <option>Dr Mohamed Tareq</option>
-          <option>Dr Mohamed Tareq</option>
         </SelectField>
       </div>
       <div className="patient-picker">
@@ -965,11 +945,8 @@ export function Patients() {
         title="Patients"
         subtitle="Select a patient to open their record"
         action={
-          <Link to="/patients/register">
-            <Button>
-              <Plus size={16} /> Register patient
-            </Button>
-          </Link>
+          <Link to="/patients/register" className="btn btn-primary">
+              <Plus size={16} /> Register patient</Link>
         }
       />
       <Card>
@@ -1669,11 +1646,8 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
         }
         action={
           portal ? undefined : (
-            <Link to={`/patients/${patient.slug}/diagnosis`}>
-              <Button>
-                <Plus size={16} /> Record diagnosis
-              </Button>
-            </Link>
+            <Link to={`/patients/${patient.slug}/diagnosis`} className="btn btn-primary">
+                <Plus size={16} /> Record diagnosis</Link>
           )
         }
       />
@@ -1778,11 +1752,8 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                   anything reads incorrectly, raise it at your next appointment
                   and it will be reviewed against the examination.
                 </p>
-                <Link to="/my/appointments">
-                  <Button variant="secondary" className="wide">
-                    <CalendarDays size={16} /> See my appointments
-                  </Button>
-                </Link>
+                <Link to="/my/appointments" className="btn btn-secondary wide">
+                    <CalendarDays size={16} /> See my appointments</Link>
               </Card>
             ) : (
               <Card>
@@ -1792,11 +1763,8 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                   once filed. Add the tooth number and what you examined exactly
                   as found.
                 </p>
-                <Link to={`/patients/${patient.slug}/diagnosis`}>
-                  <Button variant="secondary" className="wide">
-                    <Check size={16} /> Open diagnosis form
-                  </Button>
-                </Link>
+                <Link to={`/patients/${patient.slug}/diagnosis`} className="btn btn-secondary wide">
+                    <Check size={16} /> Open diagnosis form</Link>
               </Card>
             )}
           </div>
@@ -2205,7 +2173,6 @@ export function CreateTreatmentPlan() {
               defaultValue={patient.clinician}
             >
               <option>Dr Mohamed Tareq</option>
-              <option>Dr Mohamed Tareq</option>
             </SelectField>
           </div>
           <h3>Procedures</h3>
@@ -2522,11 +2489,24 @@ export function RegisterPatient() {
 
 type ScheduleTone = "green" | "blue" | "gray" | "amber"
 
+/** Today's clinic roster. Ahmed Ali's 09:30 slot matches the appointment shown
+ *  in the portal, the treatment plan and the invoice, so every screen tells
+ *  the same story. Liam Turner and Isla Hughes are the two reception requests. */
 const clinicians: {
   name: string
   role: string
   appts: [string, string, string, ScheduleTone][]
-}[] = []
+}[] = [
+  {
+    name: "Dr Mohamed Tareq",
+    role: "General dentist · Surgery 1",
+    appts: [
+      ["09:30", "Ahmed Ali", "Composite restoration · tooth 16 · Scheduled", "blue"],
+      ["11:15", "Liam Turner", "Post-extraction review · Confirmed", "green"],
+      ["14:00", "Isla Hughes", "Periodontal reassessment · Planned", "amber"],
+    ],
+  },
+]
 /** Flattened so the detail panel can resolve any booked slot, not just Maya's. */
 const todaysAppointments = clinicians.flatMap((c) =>
   c.appts.map(([time, patientName, detail, tone]) => ({
@@ -2682,7 +2662,6 @@ export function Appointments() {
               }
             >
               <option>Dr Mohamed Tareq</option>
-              <option>Dr Mohamed Tareq</option>
             </SelectField>
             <Field
               label="Date *"
@@ -2824,9 +2803,11 @@ export function ManageAppointment() {
       )}
       {activeTab === "Requested" && (
         <Card>
-          <SectionHead title="Requests awaiting a booking" action="0 pending" />
+          <SectionHead title="Requests awaiting a booking" action="2 pending" />
           <Notice tone="info">
-            No appointment requests are awaiting review.
+            Two appointment requests are waiting. Review them in the list beside
+            the booking form, then book a confirmed slot from the patient's
+            record.
           </Notice>
         </Card>
       )}
@@ -2873,7 +2854,6 @@ export function ManageAppointment() {
               label="Clinician *"
               defaultValue={patient.clinician}
             >
-              <option>Dr Mohamed Tareq</option>
               <option>Dr Mohamed Tareq</option>
             </SelectField>
             <SelectField label="Location *" defaultValue="Surgery 1">
@@ -3422,15 +3402,19 @@ function ImagingLibrary({
             <div className="viewer-actions">
               <button
                 type="button"
+                aria-label="Zoom out"
+                title="Zoom out"
                 onClick={() => setZoom((z) => Math.max(0.75, z - 0.1))}
               >
-                -
+                −
               </button>
               <span>
                 <Search size={16} /> {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
+                aria-label="Zoom in"
+                title="Zoom in"
                 onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
               >
                 +
@@ -3929,11 +3913,8 @@ export function MyAppointments() {
         title="My appointments"
         subtitle={`Your appointments · Thursday, 08 October 2026`}
         action={
-          <Link to="/my/request-appointment">
-            <Button>
-              <CalendarDays size={16} /> Request appointment
-            </Button>
-          </Link>
+          <Link to="/my/request-appointment" className="btn btn-primary">
+              <CalendarDays size={16} /> Request appointment</Link>
         }
       />
       <PatientHeader
@@ -4259,19 +4240,13 @@ export function MyTreatmentPlan() {
           <h3>Next appointment · today</h3>
           <strong>Composite restoration · tooth 16</strong>
           <p>08 Oct 2026 · 09:30–10:15</p>
-          <Link to="/my/appointments">
-            <Button variant="secondary" className="wide">
-              View my appointment
-            </Button>
-          </Link>
+          <Link to="/my/appointments" className="btn btn-secondary wide">
+              View my appointment</Link>
           <hr />
           <h3>Next review · tooth 36</h3>
           <p>22 Oct · 09:30–10:00</p>
-          <Link to="/my/request-appointment">
-            <Button variant="secondary" className="wide">
-              Request planned visit
-            </Button>
-          </Link>
+          <Link to="/my/request-appointment" className="btn btn-secondary wide">
+              Request planned visit</Link>
         </Card>
       </div>
     </>
@@ -4324,11 +4299,8 @@ export function AccessRoles() {
         title="Access & roles"
         subtitle="Administration / Access · Review role-based permissions"
         action={
-          <Link to="/admin/settings">
-            <Button variant="secondary">
-              <ShieldCheck size={16} /> Security settings
-            </Button>
-          </Link>
+          <Link to="/admin/settings" className="btn btn-secondary">
+              <ShieldCheck size={16} /> Security settings</Link>
         }
       />
       <div className="admin-summary-grid">
@@ -4392,11 +4364,8 @@ export function AccessRoles() {
             Permissions are granted by role. Change an account's role from Manage
             users to update its access consistently.
           </Notice>
-          <Link to="/admin/users">
-            <Button variant="secondary" className="wide">
-              Manage user roles
-            </Button>
-          </Link>
+          <Link to="/admin/users" className="btn btn-secondary wide">
+              Manage user roles</Link>
         </Card>
       </div>
     </>
@@ -4644,11 +4613,8 @@ export function AdministratorSettings() {
             This demo stores settings in this browser only. No real accounts or
             messages are created.
           </Notice>
-          <Link to="/admin/audit">
-            <Button variant="secondary" className="wide">
-              Review security activity
-            </Button>
-          </Link>
+          <Link to="/admin/audit" className="btn btn-secondary wide">
+              Review security activity</Link>
         </Card>
       </div>
     </>
@@ -4865,7 +4831,6 @@ export function Prescriptions() {
               onChange={(e) => setField("clinician")(e.target.value)}
             >
               <option>Dr Mohamed Tareq</option>
-              <option>Dr Mohamed Tareq</option>
             </SelectField>
           </div>
           <label className="field">
@@ -4930,6 +4895,7 @@ export function Prescriptions() {
 
 export function Landing() {
   const navigate = useNavigate()
+  const { isDark, toggleTheme } = useTheme()
   const [openFaq, setOpenFaq] = useState<number | null>(null)
   return (
     <>
@@ -4940,13 +4906,20 @@ export function Landing() {
             <LoginToothIcon />
             <span>DentCare</span>
           </div>
-          <nav className="lv2-nav-links">
+          <nav className="lv2-nav-links" aria-label="Landing sections">
             <a href="#services">Services</a>
             <a href="#features">Features</a>
-            <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
           </nav>
           <div className="lv2-nav-actions">
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              title={isDark ? "Light mode" : "Dark mode"}
+            >
+              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
             <Button variant="ghost" onClick={() => navigate("/login")}>
               Sign in
             </Button>
@@ -4958,7 +4931,6 @@ export function Landing() {
 
         {/* Hero - split screen */}
         <section className="lv2-hero">
-          <div className="lv2-hero-bg" />
           <div className="lv2-hero-inner">
             <div className="lv2-hero-text">
               <span className="lv2-pill">Trusted dental care</span>
@@ -4980,12 +4952,12 @@ export function Landing() {
                 </Button>
               </div>
               <div className="lv2-trust">
-                <span>Trusted by 500+ practices</span>
+                <span>Educational demo · every record is fictional</span>
                 <div className="lv2-trust-logos">
-                  <span>HIPAA</span>
-                  <span>GDPR</span>
-                  <span>ISO 27001</span>
-                  <span>SOC 2</span>
+                  <span>Multi-role workspaces</span>
+                  <span>Patient portal</span>
+                  <span>Odontogram charting</span>
+                  <span>Supabase-ready</span>
                 </div>
               </div>
             </div>
@@ -5111,42 +5083,6 @@ export function Landing() {
           </div>
         </section>
 
-        {/* Pricing */}
-        <section id="pricing" className="lv2-section lv2-pricing-section">
-          <div className="lv2-section-head">
-            <span className="lv2-eyebrow">Pricing</span>
-            <h2>Simple, transparent pricing</h2>
-            <p>No hidden fees. Cancel anytime.</p>
-          </div>
-          <div className="lv2-pricing">
-            {[
-              { name: "Solo", price: "£29", period: "/month", desc: "For single practitioners", features: ["1 clinician", "Up to 500 patients", "Basic charting", "Email support"] },
-              { name: "Practice", price: "£79", period: "/month", desc: "For growing practices", features: ["Up to 5 clinicians", "Unlimited patients", "Full charting + imaging", "Priority support", "Treatment plans"], popular: true },
-              { name: "Multi-location", price: "£199", period: "/month", desc: "For clinics with multiple sites", features: ["Unlimited clinicians", "Unlimited patients", "All features", "Dedicated support", "Custom branding", "API access"] },
-            ].map((tier) => (
-              <div key={tier.name} className={`lv2-pricing-card ${tier.popular ? "popular" : ""}`}>
-                {tier.popular && <span className="lv2-popular-badge">Most popular</span>}
-                <h3>{tier.name}</h3>
-                <p className="lv2-pricing-desc">{tier.desc}</p>
-                <div className="lv2-pricing-price">
-                  <strong>{tier.price}</strong>
-                  <span>{tier.period}</span>
-                </div>
-                <ul className="lv2-pricing-features">
-                  {tier.features.map((f) => (
-                    <li key={f}>
-                      <Check size={14} /> {f}
-                    </li>
-                  ))}
-                </ul>
-                <Button className="wide" onClick={() => navigate("/login")}>
-                  Get started
-                </Button>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* FAQ */}
         <section id="faq" className="lv2-section">
           <div className="lv2-section-head">
@@ -5155,20 +5091,36 @@ export function Landing() {
           </div>
           <div className="lv2-faq">
             {[
-              { q: "Is my patient data secure?", a: "Yes. All data is encrypted at rest and in transit. We support HIPAA and GDPR compliance." },
-              { q: "Can I migrate from my current system?", a: "Yes. We offer free data migration from most dental software. Contact us to get started." },
-              { q: "Is there a mobile app?", a: "The web app is fully responsive and works on any device. A native mobile app is coming soon." },
-              { q: "What happens after my trial?", a: "You can choose a plan that fits your practice. No data is lost." },
-              { q: "Do you offer training?", a: "Yes. We provide onboarding sessions and video tutorials for your team." },
+              {
+                q: "Is my patient data secure?",
+                a: "This is an educational demo. Information you enter stays in your own browser (and in your own Supabase project, if you configure one). No real patient data is collected, and the app makes no compliance claims.",
+              },
+              {
+                q: "Can I try every workspace?",
+                a: "Yes. The login screen offers demo accounts for the dentist, receptionist, administrator and patient roles — each one shows the screens and permissions that role would have.",
+              },
+              {
+                q: "Is there a mobile app?",
+                a: "The web app is fully responsive and works in any modern browser on phones, tablets and desktops.",
+              },
+              {
+                q: "How do I run my own copy?",
+                a: "Download or clone the project, run npm install and then npm run dev. Supabase environment variables are optional and only connect your own backend.",
+              },
+              {
+                q: "Where does the data come from?",
+                a: "All records, images and appointments are fictional fixtures written for the demo, so nothing here describes a real person or practice.",
+              },
             ].map((item, i) => (
               <div key={i} className="lv2-faq-item">
                 <button
                   type="button"
                   className="lv2-faq-q"
+                  aria-expanded={openFaq === i}
                   onClick={() => setOpenFaq(openFaq === i ? null : i)}
                 >
                   <span>{item.q}</span>
-                  <span className="lv2-faq-icon">{openFaq === i ? "−" : "+"}</span>
+                  <span className="lv2-faq-icon" aria-hidden="true">{openFaq === i ? "−" : "+"}</span>
                 </button>
                 {openFaq === i && <p className="lv2-faq-a">{item.a}</p>}
               </div>
@@ -5181,8 +5133,8 @@ export function Landing() {
           <div className="lv2-contact-inner">
             <div>
               <span className="lv2-eyebrow">Get in touch</span>
-              <h2>Ready to transform your practice?</h2>
-              <p>Sign in to explore the DentCare workspace. Demo accounts are available on the login screen.</p>
+              <h2>Ready to explore the workspace?</h2>
+              <p>Sign in with one of the demo accounts on the login screen to see the dentist, reception, administration and patient views.</p>
             </div>
             <Button onClick={() => navigate("/login")}>
               Sign in <ArrowRight size={17} />
@@ -5200,7 +5152,7 @@ export function Landing() {
 }
 
 export function RegisterAccount() {
-  const navigate = useNavigate()
+  const { isDark, toggleTheme } = useTheme()
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -5279,63 +5231,121 @@ export function RegisterAccount() {
   }
 
   return (
-    <>
-      <PageTitle
-        title="Create account"
-        subtitle="Register for access to the DentCare workspace"
-      />
-      <div style={{ maxWidth: 480, margin: "0 auto" }}>
-        <Card>
-        {success ? (
-          <Notice tone="success">
-            Your account has been created and is pending administrator approval.
-            You'll be able to sign in once an admin admits your account.
-          </Notice>
-        ) : (
-          <>
-            {error && <Notice tone="danger">{error}</Notice>}
-            <Field
-              label="Full name *"
-              value={form.name}
-              onChange={(e) => setField("name")(e.target.value)}
-              placeholder="e.g. Ahmed Ali"
-            />
-            <Field
-              label="Email address *"
-              type="email"
-              value={form.email}
-              onChange={(e) => setField("email")(e.target.value)}
-              placeholder="you@example.com"
-            />
-            <Field
-              label="Password *"
-              type="password"
-              value={form.password}
-              onChange={(e) => setField("password")(e.target.value)}
-              placeholder="At least 6 characters"
-            />
-            <SelectField
-              label="Role *"
-              value={form.role}
-              onChange={(e) => setField("role")(e.target.value)}
-            >
-              <option>Patient</option>
-              <option>Dentist</option>
-              <option>Receptionist</option>
-            </SelectField>
-            <div className="form-actions">
-              <Button variant="ghost" onClick={() => navigate("/login")}>
-                Back to sign in
+    <div className="login-page">
+      <section className="login-art" aria-hidden="true">
+        <div className="brand large">
+          <LoginToothIcon />
+          <strong>DentCare</strong>
+        </div>
+        <div className="login-copy">
+          <span className="eyebrow">Join the workspace</span>
+          <h1>
+            One account.
+            <br />
+            Every record in place.
+          </h1>
+          <p>
+            Register for the DentCare workspace — clinical, reception and
+            patient views share the same clear, consistent interface.
+          </p>
+        </div>
+        <div className="login-art-foot">
+          <span className="rule" />
+          <strong>Designed for thoughtful clinical practice.</strong>
+          <small>Configurable for any dental practice</small>
+        </div>
+      </section>
+      <section className="login-form-wrap">
+        <header className="login-side-head">
+          <span>
+            <Link to="/landing" className="text-link">
+              ← Back to website
+            </Link>
+          </span>
+          <span>
+            Already registered?{" "}
+            <Link to="/login" className="text-link">
+              Sign in
+            </Link>
+          </span>
+          <button
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
+          >
+            {isDark ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+        </header>
+        <form
+          className="login-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <span className="mobile-brand">DentCare</span>
+          <span className="practice">
+            <Building2 size={14} /> Dental Practice
+          </span>
+          <h2>Create account</h2>
+          <p>
+            Register for access to the DentCare workspace. An administrator
+            admits new accounts before they can sign in.
+          </p>
+          {success ? (
+            <Notice tone="success">
+              Your account has been created and is pending administrator
+              approval. You'll be able to sign in once an admin admits your
+              account.
+            </Notice>
+          ) : (
+            <>
+              {error && <Notice tone="danger">{error}</Notice>}
+              <Field
+                label="Full name *"
+                value={form.name}
+                onChange={(e) => setField("name")(e.target.value)}
+                placeholder="e.g. Ahmed Ali"
+              />
+              <Field
+                label="Email address *"
+                type="email"
+                value={form.email}
+                onChange={(e) => setField("email")(e.target.value)}
+                placeholder="you@example.com"
+              />
+              <Field
+                label="Password *"
+                type="password"
+                value={form.password}
+                onChange={(e) => setField("password")(e.target.value)}
+                placeholder="At least 6 characters"
+              />
+              <SelectField
+                label="Role *"
+                value={form.role}
+                onChange={(e) => setField("role")(e.target.value)}
+              >
+                <option>Patient</option>
+                <option>Dentist</option>
+                <option>Receptionist</option>
+              </SelectField>
+              <Button type="submit" className="wide" disabled={submitting}>
+                <Check size={16} />{" "}
+                {submitting ? "Creating..." : "Create account"}
               </Button>
-              <Button disabled={submitting} onClick={submit}>
-                <Check size={16} /> {submitting ? "Creating..." : "Create account"}
-              </Button>
-            </div>
-          </>
-        )}
-      </Card>
-      </div>
-    </>
+            </>
+          )}
+        </form>
+        <footer className="login-side-foot">
+          <span>
+            Educational environment · All patient information is fictional.
+          </span>
+          <span>DentCare © 2026 · Privacy · Terms of use</span>
+        </footer>
+      </section>
+    </div>
   )
 }
 
@@ -5356,9 +5366,7 @@ export function SimplePage({
           This secure workspace is ready for the next workflow. All displayed
           information is fictional and for educational use only.
         </p>
-        <Link to={backTo}>
-          <Button>Return to workspace</Button>
-        </Link>
+        <Link to={backTo} className="btn btn-primary">Return to workspace</Link>
       </Card>
     </>
   )

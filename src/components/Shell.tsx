@@ -477,11 +477,12 @@ export function AppShell() {
         .workspace.sidebar-collapsed { margin-left: 64px; width: calc(100% - 64px); }
         @media (max-width: 780px) { .sidebar-toggle { display: none; } }
       `}</style>
-      {/* Mobile overlay */}
+      {/* Mobile scrim: rendered only while the drawer is open */}
       {mobileNavOpen && (
         <div
-          className="mobile-overlay"
+          className="mobile-overlay open"
           onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
         />
       )}
 

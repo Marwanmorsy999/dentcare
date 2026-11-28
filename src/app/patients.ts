@@ -114,6 +114,38 @@ const basePatients: Patient[] = [
     ],
     populated: true,
   }),
+  /* The two reception-request patients referenced by the appointment manager:
+     registered with empty records so their slugs resolve to real files. */
+  build({
+    id: "DC-001198",
+    name: "Liam Turner",
+    dob: "02 Jun 1987",
+    gender: "Male",
+    clinician: "Dr Mohamed Tareq",
+    lastVisit: "18 Aug 2026",
+    nextAppointment: "None booked",
+    status: "Active",
+    address: "7 Bridge Street, Ridgeway, RG3 1QT",
+    email: "liam.turner@example.com",
+    phone: "07700 900118",
+    nhsNumber: "921 004 3382",
+    allergies: [],
+  }),
+  build({
+    id: "DC-001076",
+    name: "Isla Hughes",
+    dob: "27 Nov 1994",
+    gender: "Female",
+    clinician: "Dr Mohamed Tareq",
+    lastVisit: "03 Jul 2026",
+    nextAppointment: "None booked",
+    status: "Active",
+    address: "42 Harbour Road, Ridgeway, RG3 4WD",
+    email: "isla.hughes@example.com",
+    phone: "07700 900230",
+    nhsNumber: "988 271 5540",
+    allergies: [],
+  }),
 ]
 
 const EXTRA_KEY = "dentcare-registered-patients"
