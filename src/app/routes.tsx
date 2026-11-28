@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { createBrowserRouter, Navigate, useOutletContext } from "react-router"
 import { AppShell } from "../components/Shell"
 import Landing from "../components/LandingPage"
+import FohoosIntegrationPage from "../components/FohoosIntegrationPage"
 import {
   AccessRoles,
   Appointments,
@@ -52,6 +53,7 @@ export const router = createBrowserRouter([
       { index: true, Component: Landing },
       { path: "landing", Component: Landing },
       { path: "welcome", Component: Landing },
+      { path: "integrations/fohoos", Component: FohoosIntegrationPage },
       { path: "dashboard", Component: Dashboard },
       { path: "patients", Component: Patients },
       { path: "patients/register", Component: RegisterPatient },

@@ -222,7 +222,7 @@ export function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
   const { isDark, toggleTheme } = useTheme()
-  const isLanding = location.pathname === "/" || location.pathname.startsWith("/landing") || location.pathname.startsWith("/welcome")
+  const isLanding = location.pathname === "/" || location.pathname.startsWith("/landing") || location.pathname.startsWith("/welcome") || location.pathname === "/integrations/fohoos"
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
