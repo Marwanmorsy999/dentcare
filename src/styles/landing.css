@@ -12,3 +12,197 @@
   color: var(--dc-text);
   background: var(--dc-cream);
 }
+
+.dental-site button,
+.dental-site a { -webkit-tap-highlight-color: transparent }
+.dental-site button { font: inherit }
+.dental-site h1,
+.dental-site h2,
+.dental-site h3,
+.dental-site p { margin-top: 0 }
+.dental-site h1,
+.dental-site h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400 }
+.dental-site em { color: var(--dc-accent); font-weight: 400 }
+
+.dc-skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 12px;
+  left: 12px;
+  padding: 10px 14px;
+  transform: translateY(-160%);
+  border-radius: 8px;
+  color: #fff;
+  background: var(--dc-blue-deep);
+}
+.dc-skip-link:focus { transform: translateY(0) }
+
+.dc-header {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--dc-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--dc-cream) 92%, transparent);
+  backdrop-filter: blur(18px);
+}
+#care,
+#workspace,
+#faq { scroll-margin-top: 100px }
+
+.dc-header-inner {
+  display: flex;
+  width: min(1320px, calc(100% - 80px));
+  min-height: 84px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  margin: 0 auto;
+}
+.dc-brand {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.045em;
+}
+.dc-brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 13px;
+  color: #fff;
+  background: var(--dc-blue);
+}
+.dc-nav-links { display: flex; align-items: center; gap: 38px }
+.dc-nav-links a,
+.dc-sign-in {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color .18s ease;
+}
+.dc-nav-links a:hover,
+.dc-sign-in:hover { color: var(--dc-accent) }
+.dc-header-actions { display: flex; align-items: center; gap: 17px }
+.dc-theme-toggle,
+.dc-menu-toggle {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: var(--panel);
+  cursor: pointer;
+}
+.dc-theme-toggle:hover,
+.dc-menu-toggle:hover { color: var(--dc-accent); border-color: var(--dc-accent) }
+.dc-sign-in { padding: 9px 0; border: 0; background: transparent; cursor: pointer }
+.dc-button {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 0 22px;
+  border: 1px solid var(--dc-blue);
+  border-radius: 999px;
+  color: #fff;
+  background: var(--dc-blue);
+  box-shadow: 0 6px 18px -12px rgba(28, 75, 63, .75);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.dc-button:hover { transform: translateY(-2px); border-color: var(--dc-blue-deep); background: var(--dc-blue-deep); box-shadow: 0 12px 24px -14px rgba(28, 75, 63, .72) }
+.dc-button svg { transition: transform .18s ease }
+.dc-button:hover svg { transform: translateX(3px) }
+.dc-button-small { min-height: 42px; padding: 0 17px; font-size: 12px; flex-shrink: 0; white-space: nowrap }
+.dc-menu-toggle { display: none }
+
+.dc-hero {
+  position: relative;
+  padding: 55px 40px 0;
+  background: var(--dc-cream);
+}
+.dc-hero-inner {
+  display: grid;
+  width: min(1240px, 100%);
+  min-height: 560px;
+  grid-template-columns: minmax(0, .94fr) minmax(440px, 1.06fr);
+  align-items: center;
+  gap: clamp(40px, 7vw, 100px);
+  margin: 0 auto;
+  padding-bottom: 45px;
+}
+.dc-hero-copy { max-width: 560px; padding: 20px 0 24px }
+.dc-eyebrow,
+.dc-overline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dc-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.dc-eyebrow { margin-bottom: 24px }
+.dc-hero h1 {
+  max-width: 650px;
+  margin-bottom: 22px;
+  font-size: clamp(56px, 6.15vw, 82px);
+  letter-spacing: -.045em;
+  line-height: .98;
+}
+.dc-hero h1 em { color: var(--dc-accent) }
+.dc-hero-description {
+  max-width: 475px;
+  margin-bottom: 28px;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.75;
+}
+.dc-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 22px }
+.dc-text-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.dc-text-link svg { color: var(--dc-accent); transition: transform .18s ease }
+.dc-text-link:hover svg { transform: translateX(4px) }
+.dc-hero-bottom {
+  display: flex;
+  width: min(1240px, 100%);
+  min-height: 72px;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 6vw, 84px);
+  margin: 0 auto;
+  border-top: 1px solid rgba(36, 70, 58, .12);
+}
+.dc-hero-bottom span { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 11px; font-weight: 600 }
+.dc-hero-bottom svg { color: var(--dc-accent) }
+
+.dc-section { width: min(1180px, calc(100% - 80px)); margin: 0 auto; padding: 112px 0 }
+.dc-overline { margin-bottom: 16px }
+
+.dc-footer { display: flex; width: min(1240px, calc(100% - 80px)); min-height: 92px; align-items: center; justify-content: space-between; gap: 22px; margin: 0 auto; border-top: 1px solid var(--border); }
+.dc-footer .dc-brand { font-size: 16px }
+.dc-footer .dc-brand-mark { width: 31px; height: 31px; border-radius: 10px }
+.dc-footer p { margin: 0; color: var(--muted); font-size: 10px }
+.dc-footer-year { color: var(--muted); font-size: 10px }
+.dc-footer-link { color: var(--ink-2); font-size: 12px; font-weight: 600 }
+
+@import "./landing-redesign.css";
