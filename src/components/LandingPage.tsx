@@ -22,6 +22,7 @@ import { useTheme } from "../app/theme"
 import "../styles/landing.css"
 import "../styles/landing-redesign.css"
 import FloatingWidgets from "./FloatingWidgets"
+import { BrandMark } from "./BrandLogo"
 
 const capabilities = [
   {
@@ -102,9 +103,12 @@ export default function LandingPage() {
         <div className="dc-header-inner">
           <a className="dc-brand" href="#top" aria-label="DentCare home">
             <span className="dc-brand-mark" aria-hidden="true">
-              <Stethoscope size={19} strokeWidth={2.1} />
+              <BrandMark size={18} />
             </span>
-            <span>DentCare</span>
+            <span className="dc-brand-word">
+              <strong>DentCare</strong>
+              <small>Practice workspace</small>
+            </span>
           </a>
 
           <nav
@@ -291,7 +295,7 @@ export default function LandingPage() {
               <div className="dc-preview-topbar">
                 <span className="dc-preview-brand">
                   <span className="dc-preview-mark">
-                    <Stethoscope size={14} />
+                    <BrandMark size={14} />
                   </span>
                   DentCare
                 </span>
@@ -418,7 +422,7 @@ export default function LandingPage() {
       <footer className="dc-footer">
         <a className="dc-brand" href="#top" aria-label="DentCare, back to top">
           <span className="dc-brand-mark" aria-hidden="true">
-            <Stethoscope size={18} />
+            <BrandMark size={16} />
           </span>
           <span>DentCare</span>
         </a>
