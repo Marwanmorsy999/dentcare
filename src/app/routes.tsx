@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useOutletContext } from "react-router"
 import { AppShell } from "../components/Shell"
 import Landing from "../components/LandingPage"
 import FohoosIntegrationPage from "../components/FohoosIntegrationPage"
+import ServicesPage from "../components/ServicesPage"
 import {
   AccessRoles,
   Appointments,
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
       { path: "landing", Component: Landing },
       { path: "welcome", Component: Landing },
       { path: "integrations/fohoos", Component: FohoosIntegrationPage },
+      { path: "services", Component: ServicesPage },
       { path: "dashboard", Component: Dashboard },
       { path: "patients", Component: Patients },
       { path: "patients/register", Component: RegisterPatient },
@@ -84,7 +86,7 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: "admin/access",
+        path: "admin/roles",
         element: (
           <AdminOnly>
             <AccessRoles />
@@ -108,16 +110,9 @@ export const router = createBrowserRouter([
         ),
       },
       { path: "my/appointments", Component: MyAppointments },
-      { path: "my/chart", element: <DentalChart portal /> },
-      { path: "my/imaging", element: <Imaging portal /> },
-      { path: "my/notes", element: <ClinicalNotes portal /> },
-      { path: "my/request-appointment", Component: RequestAppointment },
       { path: "my/treatment-plan", Component: MyTreatmentPlan },
-      { path: "my/profile", element: <PatientOverview portal /> },
-      { path: "access", element: <Navigate to="/admin/access" replace /> },
-      { path: "audit", element: <Navigate to="/admin/audit" replace /> },
-      { path: "settings", element: <SimplePage title="Settings" /> },
-      { path: "*", element: <SimplePage title="Page not found" /> },
+      { path: "request-appointment", Component: RequestAppointment },
+      { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
 ])
