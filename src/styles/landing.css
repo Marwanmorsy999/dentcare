@@ -1,0 +1,14 @@
+.dental-site {
+  --dc-blue: #2459da;
+  --dc-accent: var(--dc-blue);
+  --dc-blue-deep: #102750;
+  --dc-blue-soft: #eaf1ff;
+  --dc-cream: #f6f8fc;
+  --dc-sand: #eaf0fa;
+  --dc-text: var(--ink);
+  --dc-muted: var(--muted);
+  min-height: 100vh;
+  overflow: hidden;
+  color: var(--dc-text);
+  background: var(--dc-cream);
+}
