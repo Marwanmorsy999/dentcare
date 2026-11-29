@@ -1,49 +1,47 @@
-/** Professional DentCare mark — monogram tooth with care cross */
-export function BrandMark({ size = 20 }: { size?: number }) {
+/**
+ * DentCare mark: a flat tooth glyph on a solid accent tile.
+ * One component is used everywhere (site, login, workspace sidebar) and the
+ * same artwork lives in /public/favicon.svg.
+ */
+export function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
+      focusable="false"
+      style={{ flexShrink: 0, display: "block" }}
     >
+      <rect width="32" height="32" rx="8" fill="var(--blue, #175cd3)" />
       <path
-        d="M12 3.2c-1.6 0-2.9.7-3.7 1.8-.5.7-.8 1.6-.9 2.6-.1 1.2.1 2.5.4 3.7.3 1.2.7 2.3 1 3.3.2.7.4 1.4.5 2.1.1.8.2 1.6.6 2.2.5.7 1.3 1.1 2.1 1.1s1.6-.4 2.1-1.1c.4-.6.5-1.4.6-2.2.1-.7.3-1.4.5-2.1.3-1 .7-2.1 1-3.3.3-1.2.5-2.5.4-3.7-.1-1-.4-1.9-.9-2.6C14.9 3.9 13.6 3.2 12 3.2Z"
-        fill="currentColor"
-        opacity="0.95"
-      />
-      <path
-        d="M9.2 9.6h5.6M12 7.2v4.8"
-        stroke="#fff"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        opacity="0.9"
+        fill="#fff"
+        d="M16 9.6C14.9 8.6 13.4 8 11.9 8 9.5 8 8 10 8 12.5c0 2.1.8 3.5 1.4 5.1.6 1.7.8 3.4 1.3 5 .3 1 1 1.4 1.7 1.4 1 0 1.5-.8 1.8-2l.5-2.4c.2-1 .7-1.4 1.3-1.4s1.1.4 1.3 1.4l.5 2.4c.3 1.2.8 2 1.8 2 .7 0 1.4-.4 1.7-1.4.5-1.6.7-3.3 1.3-5 .6-1.6 1.4-3 1.4-5.1C24 10 22.5 8 20.1 8c-1.5 0-3 .6-4.1 1.6Z"
       />
     </svg>
   )
 }
 
+/** Mark + wordmark. `tone="light"` is for dark backgrounds (sidebar, login). */
 export function BrandLockup({
-  showTagline = false,
+  size = 28,
+  tone = "dark",
   className = "dc-brand",
 }: {
-  showTagline?: boolean
+  size?: number
+  tone?: "dark" | "light"
   className?: string
 }) {
   return (
     <span className={className}>
-      <span className="dc-brand-mark" aria-hidden="true">
-        <BrandMark size={18} />
+      <BrandMark size={size} />
+      <span
+        className="dc-wordmark"
+        style={tone === "light" ? { color: "#fff" } : undefined}
+      >
+        DentCare
       </span>
-      {showTagline ? (
-        <span className="dc-brand-word">
-          <strong>DentCare</strong>
-          <small>Practice workspace</small>
-        </span>
-      ) : (
-        <span>DentCare</span>
-      )}
     </span>
   )
 }

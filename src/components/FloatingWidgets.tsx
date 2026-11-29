@@ -1,6 +1,6 @@
-import "../styles/services.css"
+import "../styles/site.css"
 import { useEffect, useRef, useState } from "react"
-import { MessageCircle, Send, Sparkles, X } from "lucide-react"
+import { MessageSquare, Phone, Send, X } from "lucide-react"
 
 const FAQS: { q: string; a: string }[] = [
   {
@@ -93,7 +93,7 @@ export default function FloatingWidgets() {
         >
           <div className="dc-float-chat-head">
             <span className="dc-float-chat-brand">
-              <Sparkles size={16} /> DentCare Assistant
+              <MessageSquare size={16} /> DentCare Assistant
             </span>
             <button
               type="button"
@@ -152,7 +152,7 @@ export default function FloatingWidgets() {
           aria-label={chatOpen ? "Close assistant" : "Open DentCare Assistant"}
           title="DentCare Assistant"
         >
-          {chatOpen ? <X size={22} /> : <Sparkles size={22} />}
+          {chatOpen ? <X size={20} /> : <MessageSquare size={20} />}
         </button>
         <a
           className="dc-float-btn dc-float-wa"
@@ -162,7 +162,7 @@ export default function FloatingWidgets() {
           aria-label="Chat on WhatsApp"
           title="WhatsApp"
         >
-          <MessageCircle size={22} />
+          <Phone size={20} />
         </a>
       </div>
     </div>

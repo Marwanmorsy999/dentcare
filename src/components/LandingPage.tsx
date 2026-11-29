@@ -12,15 +12,12 @@ import {
   Menu,
   Moon,
   ShieldCheck,
-  Sparkles,
-  Stethoscope,
   Sun,
   Users,
   X,
 } from "lucide-react"
 import { useTheme } from "../app/theme"
-import "../styles/landing.css"
-import "../styles/landing-redesign.css"
+import "../styles/site.css"
 import FloatingWidgets from "./FloatingWidgets"
 import { BrandMark } from "./BrandLogo"
 
@@ -102,13 +99,8 @@ export default function LandingPage() {
       <header className="dc-header">
         <div className="dc-header-inner">
           <a className="dc-brand" href="#top" aria-label="DentCare home">
-            <span className="dc-brand-mark" aria-hidden="true">
-              <BrandMark size={18} />
-            </span>
-            <span className="dc-brand-word">
-              <strong>DentCare</strong>
-              <small>Practice workspace</small>
-            </span>
+            <BrandMark size={28} />
+            <span className="dc-wordmark">DentCare</span>
           </a>
 
           <nav
@@ -168,21 +160,11 @@ export default function LandingPage() {
       <main id="main-content">
         <section className="dc-hero" aria-labelledby="hero-title">
           <div className="dc-hero-inner">
-            <img
-              className="dc-hero-image"
-              src="/dental-care-hero.png"
-              alt="A patient smiling during a gentle dental checkup"
-              fetchPriority="high"
-            />
             <div className="dc-hero-copy">
               <span className="dc-eyebrow">
-                <Stethoscope size={15} /> Practice management for dental teams
+                Practice management for dental teams
               </span>
-              <h1 id="hero-title">
-                Your practice,
-                <br />
-                <em>in one workspace.</em>
-              </h1>
+              <h1 id="hero-title">Your practice, in one workspace.</h1>
               <p className="dc-hero-description">
                 Manage appointments, patient records, treatment plans, and
                 imaging with focused views for your team and your patients.
@@ -196,20 +178,23 @@ export default function LandingPage() {
                 </Link>
               </div>
             </div>
-            <div className="dc-hero-caption">
-              <CalendarDays size={17} />
-              <span>Appointments · records · care plans</span>
-            </div>
+            <figure className="dc-hero-media">
+              <img
+                src="/dental-care-smile.png"
+                alt="A patient smiling during a gentle dental checkup"
+                fetchPriority="high"
+              />
+            </figure>
           </div>
           <div className="dc-hero-bottom" aria-label="Platform highlights">
             <span>
-              <Check size={15} /> Practice and patient workspaces
+              <Check size={16} /> Practice and patient workspaces
             </span>
             <span>
-              <Check size={15} /> Notes, plans, and imaging
+              <Check size={16} /> Notes, plans, and imaging
             </span>
             <span>
-              <Check size={15} /> Patient-directed Fohoos handoff
+              <Check size={16} /> Patient-directed Fohoos handoff
             </span>
           </div>
         </section>
@@ -219,14 +204,10 @@ export default function LandingPage() {
           id="care"
           aria-labelledby="care-title"
         >
-          <div className="dc-care-header">
+          <div className="dc-section-head">
             <span className="dc-overline">What stays together</span>
-            <h2 id="care-title">
-              One patient record.
-              <br />
-              Everything around it.
-            </h2>
-            <p className="dc-care-lead">
+            <h2 id="care-title">One patient record. Everything around it.</h2>
+            <p className="dc-lead">
               Scheduling, documentation, plans, and imaging live in the same
               place so the team stops hunting across tools.
             </p>
@@ -236,7 +217,7 @@ export default function LandingPage() {
             {capabilities.map((item) => (
               <div className="dc-capability" key={item.title}>
                 <span className="dc-capability-icon" aria-hidden="true">
-                  <item.icon size={20} strokeWidth={1.9} />
+                  <item.icon size={22} strokeWidth={1.6} />
                 </span>
                 <div>
                   <h3>{item.title}</h3>
@@ -248,18 +229,14 @@ export default function LandingPage() {
         </section>
 
         <section
-          className="dc-workspace-section"
+          className="dc-band"
           id="workspace"
           aria-labelledby="workspace-title"
         >
-          <div className="dc-workspace-inner">
-            <div className="dc-workspace-copy">
+          <div className="dc-split">
+            <div className="dc-split-copy">
               <span className="dc-overline">Patient portal</span>
-              <h2 id="workspace-title">
-                Patients see
-                <br />
-                <em>what happens next.</em>
-              </h2>
+              <h2 id="workspace-title">Patients see what happens next.</h2>
               <p>
                 Upcoming visits, treatment steps, and key notes in a focused
                 view. Your team works in the full workspace; patients get only
@@ -294,9 +271,7 @@ export default function LandingPage() {
             >
               <div className="dc-preview-topbar">
                 <span className="dc-preview-brand">
-                  <span className="dc-preview-mark">
-                    <BrandMark size={14} />
-                  </span>
+                  <BrandMark size={22} />
                   DentCare
                 </span>
                 <span className="dc-preview-avatar" aria-hidden="true">
@@ -337,15 +312,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="dc-section dc-fohoos-section" aria-labelledby="fohoos-title">
-          <div className="dc-fohoos-inner">
-            <div className="dc-fohoos-copy">
+        <section className="dc-split" aria-labelledby="fohoos-title">
+            <div className="dc-split-copy">
               <span className="dc-overline">Referral workflow</span>
-              <h2 id="fohoos-title">
-                A clear handoff
-                <br />
-                to diagnostics.
-              </h2>
+              <h2 id="fohoos-title">A clear handoff to diagnostics.</h2>
               <p>
                 Patients use Fohoos to find and book lab tests or radiology.
                 Fohoos owns the booking. DentCare keeps the care plan. No
@@ -359,7 +329,7 @@ export default function LandingPage() {
             <div className="dc-fohoos-card">
               <div className="dc-fohoos-card-top">
                 <span className="dc-fohoos-icon">
-                  <FlaskConical size={20} />
+                  <FlaskConical size={24} strokeWidth={1.6} />
                 </span>
                 <span className="dc-fohoos-badge">Workflow</span>
               </div>
@@ -374,24 +344,17 @@ export default function LandingPage() {
                 View workflow <ArrowUpRight size={15} />
               </Link>
             </div>
-          </div>
         </section>
 
         <section
-          className="dc-section dc-assistant-section"
+          className="dc-section"
           id="assistant"
           aria-labelledby="assistant-title"
         >
-          <div className="dc-assistant-header">
-            <span className="dc-overline">
-              <Sparkles size={14} /> DentCare Assistant
-            </span>
-            <h2 id="assistant-title">
-              Product answers,
-              <br />
-              nothing clinical.
-            </h2>
-            <p>
+          <div className="dc-section-head">
+            <span className="dc-overline">DentCare Assistant</span>
+            <h2 id="assistant-title">Product answers, nothing clinical.</h2>
+            <p className="dc-lead">
               Quick guidance on how the workspace and Fohoos flow work.
               Diagnosis and treatment stay with the care team.
             </p>
@@ -409,9 +372,10 @@ export default function LandingPage() {
 
         <section className="dc-cta-section" aria-labelledby="cta-title">
           <div className="dc-cta-inner">
-            <span className="dc-overline">Ready when you are</span>
-            <h2 id="cta-title">Open your workspace.</h2>
-            <p>Sign in to the practice tools or patient portal.</p>
+            <div>
+              <h2 id="cta-title">Open your workspace.</h2>
+              <p>Sign in to the practice tools or patient portal.</p>
+            </div>
             <button className="dc-button" onClick={openWorkspace}>
               Sign in to DentCare <ArrowRight size={17} />
             </button>
@@ -421,10 +385,8 @@ export default function LandingPage() {
 
       <footer className="dc-footer">
         <a className="dc-brand" href="#top" aria-label="DentCare, back to top">
-          <span className="dc-brand-mark" aria-hidden="true">
-            <BrandMark size={16} />
-          </span>
-          <span>DentCare</span>
+          <BrandMark size={24} />
+          <span className="dc-wordmark">DentCare</span>
         </a>
         <p>Patient information shown in interface examples is fictional.</p>
         <Link className="dc-footer-link" to="/integrations/fohoos">

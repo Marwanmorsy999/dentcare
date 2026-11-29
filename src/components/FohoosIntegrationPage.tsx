@@ -17,7 +17,8 @@ import {
   X,
 } from "lucide-react"
 import { useTheme } from "../app/theme"
-import "../styles/landing.css"
+import { BrandMark } from "./BrandLogo"
+import "../styles/site.css"
 
 const workflowSteps = [
   {
@@ -56,11 +57,9 @@ export default function FohoosIntegrationPage() {
       <header className="dc-header">
         <div className="dc-header-inner">
           <Link className="dc-brand" to="/" aria-label="DentCare home">
-            <span className="dc-brand-mark" aria-hidden="true">
-              <Stethoscope size={19} strokeWidth={2.1} />
-            </span>
-            <span>DentCare</span>
-          </Link>
+          <BrandMark size={28} />
+          <span className="dc-wordmark">DentCare</span>
+        </Link>
           <nav
             className={`dc-nav-links${menuOpen ? " is-open" : ""}`}
             id="integration-navigation"
@@ -119,7 +118,7 @@ export default function FohoosIntegrationPage() {
               <span className="fh-eyebrow-dot" /> Integration overview
             </span>
             <h1 id="fh-title">
-              From a care plan to a <em>clear next step.</em>
+              From a care plan to a clear next step.
             </h1>
             <p>
               Fohoos helps people find and book lab tests and radiology. This
@@ -236,11 +235,7 @@ export default function FohoosIntegrationPage() {
               <span className="dc-overline">
                 A simple, patient-first handoff
               </span>
-              <h2 id="workflow-title">
-                A clear path between
-                <br />
-                <em>care and booking.</em>
-              </h2>
+              <h2 id="workflow-title">A clear path between care and booking.</h2>
             </div>
             <p>
               Keep clinical decisions with the dental team and provider
@@ -266,11 +261,7 @@ export default function FohoosIntegrationPage() {
         <section className="fh-scope" id="scope" aria-labelledby="scope-title">
           <div className="fh-scope-copy">
             <span className="dc-overline">Clear boundaries matter</span>
-            <h2 id="scope-title">
-              Designed to keep care
-              <br />
-              <em>in the right hands.</em>
-            </h2>
+            <h2 id="scope-title">Designed to keep care in the right hands.</h2>
             <p>
               DentCare is the dental practice workspace. Fohoos is the external
               destination for diagnostic provider discovery and booking.
@@ -338,10 +329,8 @@ export default function FohoosIntegrationPage() {
 
       <footer className="dc-footer fh-footer">
         <Link className="dc-brand" to="/" aria-label="DentCare home">
-          <span className="dc-brand-mark" aria-hidden="true">
-            <Stethoscope size={18} />
-          </span>
-          <span>DentCare</span>
+          <BrandMark size={24} />
+          <span className="dc-wordmark">DentCare</span>
         </Link>
         <p>Product preview · No live patient data is shared.</p>
         <a

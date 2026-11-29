@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { BrandMark } from "./BrandLogo"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import {
   CalendarDays,
@@ -126,25 +127,6 @@ const nav: Record<
     { label: "My treatment plan", to: "/my/treatment-plan", icon: "myPlan" },
     { label: "My profile", to: "/my/profile", icon: "profile" },
   ],
-}
-
-function ToothIcon() {
-  return (
-    <svg
-      width="34"
-      height="34"
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      style={{ flexShrink: 0 }}
-    >
-      <rect width="24" height="24" rx="6" fill="#2e7668" />
-      <path
-        fill="#ffffff"
-        d="M7 2C4 2 2 5 2 8c0 2.11 1 5 2 6s2 8 4 8c4.54 0 2-7 4-7s-.54 7 4 7c2 0 3-7 4-8s2-3.89 2-6c0-3-2-6-5-6s-3 1-5 1s-2-1-5-1"
-      />
-    </svg>
-  )
 }
 
 function isNavActive(to: string, label: string, pathname: string): boolean {
@@ -436,13 +418,11 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <style>{`
-        .sidebar nav a { transition: background 200ms ease, color 200ms ease, transform 200ms ease, box-shadow 200ms ease; }
-        .sidebar nav a:hover { transform: translateX(2px); }
-        .sidebar nav a.active { background: linear-gradient(90deg, rgba(74,154,219,.42), rgba(74,154,219,.14)); box-shadow: inset 0 0 0 1px rgba(146,202,245,.32); }
+        .sidebar nav a { transition: background 150ms ease, color 150ms ease; }
         .top-search { transition: border-color 200ms ease, box-shadow 200ms ease, background 200ms ease, min-width 200ms ease; }
         .bell-button.has-unread { animation: dentcare-bell-pulse 1.6s ease-in-out infinite; }
         @keyframes dentcare-bell-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(194,72,63,.45); } 50% { box-shadow: 0 0 0 8px rgba(194,72,63,0); } }
-        .sidebar-toggle { background: none; border: none; color: #dbe8f2; margin-left: auto; display: grid; place-items: center; padding: 4px; border-radius: 8px; }
+        .sidebar-toggle { background: none; border: none; color: #b4c0d3; margin-left: auto; display: grid; place-items: center; padding: 4px; border-radius: 8px; }
         .sidebar-toggle:hover { background: rgba(255,255,255,.08); color: #fff; }
         .sidebar.collapsed { width: 64px; padding: 22px 8px; }
         .sidebar.collapsed .brand { justify-content: center; gap: 0; }
@@ -464,7 +444,7 @@ export function AppShell() {
         className={`sidebar ${mobileNavOpen ? "mobile-open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}
       >
         <div className="brand">
-          <ToothIcon />
+          <BrandMark size={30} />
           {!sidebarCollapsed && <strong>DentCare</strong>}
           <button
             className="sidebar-toggle"

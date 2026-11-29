@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentProps } from "react"
+import { BrandMark } from "./components/BrandLogo"
 import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router"
 import {
   OdontogramShell,
@@ -92,63 +93,6 @@ function downloadTextFile(fileName: string, content: string) {
   link.download = fileName
   link.click()
   URL.revokeObjectURL(url)
-}
-
-/** Small tooth icon for sidebar brand — white tooth on blue square */
-function LoginToothIcon() {
-  return (
-    <svg
-      width="36"
-      height="36"
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      style={{ flexShrink: 0 }}
-    >
-      <rect width="24" height="24" rx="6" fill="#2e7668" />
-      <path
-        fill="#ffffff"
-        d="M7 2C4 2 2 5 2 8c0 2.11 1 5 2 6s2 8 4 8c4.54 0 2-7 4-7s-.54 7 4 7c2 0 3-7 4-8s2-3.89 2-6c0-3-2-6-5-6s-3 1-5 1s-2-1-5-1"
-      />
-    </svg>
-  )
-}
-
-/** Large tooth for the login hero; the orbit rings are drawn separately */
-function HeroTooth() {
-  return (
-    <svg
-      className="hero-tooth"
-      viewBox="0 0 150 170"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      style={{ filter: "drop-shadow(0 12px 32px rgba(42,109,181,0.35))" }}
-    >
-      <defs>
-        <linearGradient id="hero-tooth-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#dbeafe" />
-        </linearGradient>
-      </defs>
-      <g transform="translate(39, 25) scale(4.5)">
-        <path
-          fill="url(#hero-tooth-fill)"
-          stroke="#2a6db5"
-          strokeWidth="0.4"
-          d="M7 2C4 2 2 5 2 8c0 2.11 1 5 2 6s2 8 4 8c4.54 0 2-7 4-7s-.54 7 4 7c2 0 3-7 4-8s2-3.89 2-6c0-3-2-6-5-6s-3 1-5 1s-2-1-5-1"
-        />
-      </g>
-      <path
-        d="M60 55 C 60 45, 75 40, 90 55"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        opacity="0.8"
-      />
-    </svg>
-  )
 }
 
 function tabsFor(patient: Patient) {
@@ -426,68 +370,27 @@ export function Login() {
     <div className="login-page">
       <section className="login-art">
         <div className="brand large">
-          <LoginToothIcon />
+          <BrandMark size={32} />
           <strong>DentCare</strong>
         </div>
         <div className="login-copy">
-          <span className="eyebrow">A connected clinical workspace</span>
-          <h1>
-            Better records.
-            <br />
-            Better dental care.
-          </h1>
+          <h1>Better records. Better dental care.</h1>
           <p>
-            Patient history, treatment planning and imaging — together in one
+            Patient history, treatment planning and imaging, together in one
             clear, secure workspace.
           </p>
-        </div>
-        <div className="login-hero">
-          <svg
-            className="hero-orbits"
-            viewBox="0 0 460 330"
-            fill="none"
-            aria-hidden="true"
-          >
-            <ellipse
-              cx="230"
-              cy="165"
-              rx="222"
-              ry="132"
-              stroke="rgba(126,190,235,.26)"
-              transform="rotate(-15 230 165)"
-            />
-            <ellipse
-              cx="230"
-              cy="165"
-              rx="150"
-              ry="150"
-              stroke="rgba(126,190,235,.14)"
-            />
-            <circle cx="232" cy="33" r="5" fill="#63b8f2" />
-          </svg>
-          <HeroTooth />
-          <div className="hero-chip chip-one">
-            <span className="hero-chip-icon">
-              <ShieldCheck size={17} />
-            </span>
-            <div>
-              <strong>Patient-first care</strong>
-              <small>Safety at every step</small>
-            </div>
-          </div>
-          <div className="hero-chip chip-two">
-            <span className="hero-chip-icon">
-              <ClipboardCheck size={17} />
-            </span>
-            <div>
-              <strong>One complete record</strong>
-              <small>From diagnosis to review</small>
-            </div>
-          </div>
+          <ul className="login-points">
+            <li>
+              <ShieldCheck size={18} />
+              <span>Role-based access for clinicians, reception and patients</span>
+            </li>
+            <li>
+              <ClipboardCheck size={18} />
+              <span>One complete record, from diagnosis to review</span>
+            </li>
+          </ul>
         </div>
         <div className="login-art-foot">
-          <span className="rule" />
-          <strong>Designed for thoughtful clinical practice.</strong>
           <small>Configurable for any dental practice</small>
         </div>
       </section>
@@ -635,12 +538,6 @@ export function Dashboard() {
   return (
     <>
       <style>{`
-        .dashboard-welcome {
-          background: linear-gradient(135deg, rgba(42,109,181,.10), rgba(35,137,101,.06));
-          border-radius: 16px;
-          padding: 6px 12px 2px;
-          margin-bottom: 6px;
-        }
         .schedule-empty {
           display: flex; flex-direction: column; align-items: center; gap: 6px;
           padding: 36px 16px; text-align: center; color: var(--muted);
@@ -4893,264 +4790,6 @@ export function Prescriptions() {
   )
 }
 
-export function Landing() {
-  const navigate = useNavigate()
-  const { isDark, toggleTheme } = useTheme()
-  const [openFaq, setOpenFaq] = useState<number | null>(null)
-  return (
-    <>
-      <div className="landing-v2">
-        {/* Top bar */}
-        <header className="lv2-nav">
-          <div className="lv2-brand">
-            <LoginToothIcon />
-            <span>DentCare</span>
-          </div>
-          <nav className="lv2-nav-links" aria-label="Landing sections">
-            <a href="#services">Services</a>
-            <a href="#features">Features</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-          <div className="lv2-nav-actions">
-            <button
-              className="theme-toggle"
-              onClick={toggleTheme}
-              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              title={isDark ? "Light mode" : "Dark mode"}
-            >
-              {isDark ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
-            <Button variant="ghost" onClick={() => navigate("/login")}>
-              Sign in
-            </Button>
-            <Button onClick={() => navigate("/login")}>
-              Book appointment
-            </Button>
-          </div>
-        </header>
-
-        {/* Hero - split screen */}
-        <section className="lv2-hero">
-          <div className="lv2-hero-inner">
-            <div className="lv2-hero-text">
-              <span className="lv2-pill">Trusted dental care</span>
-              <h1>
-                Your smile,
-                <br />
-                <span className="lv2-gradient">our priority.</span>
-              </h1>
-              <p>
-                Book appointments, manage your dental records and connect with
-                your dentist — all in one modern, secure platform.
-              </p>
-              <div className="lv2-hero-actions">
-                <Button onClick={() => navigate("/login")}>
-                  Book now <ArrowRight size={17} />
-                </Button>
-                <Button variant="secondary" onClick={() => navigate("/login")}>
-                  Explore services
-                </Button>
-              </div>
-              <div className="lv2-trust">
-                <span>Educational demo · every record is fictional</span>
-                <div className="lv2-trust-logos">
-                  <span>Multi-role workspaces</span>
-                  <span>Patient portal</span>
-                  <span>Odontogram charting</span>
-                  <span>Supabase-ready</span>
-                </div>
-              </div>
-            </div>
-            <div className="lv2-hero-visual">
-              <div className="lv2-mock-browser">
-                <div className="lv2-mock-bar">
-                  <span /><span /><span />
-                </div>
-                <div className="lv2-mock-body">
-                  <div className="lv2-mock-sidebar">
-                    <div className="lv2-mock-nav-item active" />
-                    <div className="lv2-mock-nav-item" />
-                    <div className="lv2-mock-nav-item" />
-                    <div className="lv2-mock-nav-item" />
-                  </div>
-                  <div className="lv2-mock-content">
-                    <div className="lv2-mock-card">
-                      <div className="lv2-mock-stat">
-                        <strong>12</strong>
-                        <small>Today's appts</small>
-                      </div>
-                      <div className="lv2-mock-stat">
-                        <strong>1,284</strong>
-                        <small>Patients</small>
-                      </div>
-                    </div>
-                    <div className="lv2-mock-row" />
-                    <div className="lv2-mock-row short" />
-                    <div className="lv2-mock-row" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Services */}
-        <section id="services" className="lv2-section">
-          <div className="lv2-section-head">
-            <span className="lv2-eyebrow">What we offer</span>
-            <h2>Comprehensive dental services</h2>
-            <p>From routine check-ups to advanced procedures, all in one place.</p>
-          </div>
-          <div className="lv2-services">
-            {[
-              { icon: Stethoscope, title: "General dentistry", text: "Check-ups, cleanings and preventive care." },
-              { icon: ClipboardCheck, title: "Restorative care", text: "Fillings, crowns and bridges." },
-              { icon: ImageIcon, title: "Digital imaging", text: "Modern x-rays and diagnostics." },
-              { icon: CalendarDays, title: "Orthodontics", text: "Braces and aligners for all ages." },
-              { icon: Users, title: "Pediatric dentistry", text: "Gentle care for children." },
-              { icon: CircleDollarSign, title: "Cosmetic dentistry", text: "Whitening and smile design." },
-            ].map((s) => (
-              <div key={s.title} className="lv2-service-card">
-                <span className="lv2-service-icon">
-                  <s.icon size={22} />
-                </span>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Features */}
-        <section id="features" className="lv2-section lv2-features-section">
-          <div className="lv2-section-head">
-            <span className="lv2-eyebrow">Platform features</span>
-            <h2>Built for modern practices</h2>
-          </div>
-          <div className="lv2-features">
-            {[
-              { icon: Users, title: "Patient records", text: "Complete digital files with history and allergies." },
-              { icon: Stethoscope, title: "Dental charting", text: "Interactive odontogram per patient." },
-              { icon: ClipboardCheck, title: "Treatment plans", text: "Build, price and track plans." },
-              { icon: CalendarDays, title: "Appointments", text: "Book, check in, manage schedule." },
-              { icon: FileText, title: "Prescriptions", text: "Issue and download prescriptions." },
-              { icon: ShieldCheck, title: "Secure access", text: "Role-based access for the whole team." },
-            ].map((f) => (
-              <div key={f.title} className="lv2-feature">
-                <f.icon size={18} />
-                <div>
-                  <strong>{f.title}</strong>
-                  <span>{f.text}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Screenshots showcase */}
-        <section className="lv2-section">
-          <div className="lv2-section-head">
-            <span className="lv2-eyebrow">See it in action</span>
-            <h2>A workspace your team will love</h2>
-          </div>
-          <div className="lv2-screenshots">
-            <div className="lv2-screenshot">
-              <div className="lv2-screenshot-bar" />
-              <div className="lv2-screenshot-body">
-                <div className="lv2-mock-row" />
-                <div className="lv2-mock-row short" />
-                <div className="lv2-mock-row" />
-                <div className="lv2-mock-row short" />
-              </div>
-              <span>Patient records</span>
-            </div>
-            <div className="lv2-screenshot">
-              <div className="lv2-screenshot-bar" />
-              <div className="lv2-screenshot-body dark">
-                <div className="lv2-mock-chart" />
-              </div>
-              <span>Dental charting</span>
-            </div>
-            <div className="lv2-screenshot">
-              <div className="lv2-screenshot-bar" />
-              <div className="lv2-screenshot-body">
-                <div className="lv2-mock-row" />
-                <div className="lv2-mock-row" />
-                <div className="lv2-mock-row short" />
-              </div>
-              <span>Billing & invoices</span>
-            </div>
-          </div>
-        </section>
-
-        {/* FAQ */}
-        <section id="faq" className="lv2-section">
-          <div className="lv2-section-head">
-            <span className="lv2-eyebrow">FAQ</span>
-            <h2>Frequently asked questions</h2>
-          </div>
-          <div className="lv2-faq">
-            {[
-              {
-                q: "Is my patient data secure?",
-                a: "This is an educational demo. Information you enter stays in your own browser (and in your own Supabase project, if you configure one). No real patient data is collected, and the app makes no compliance claims.",
-              },
-              {
-                q: "Can I try every workspace?",
-                a: "Yes. The login screen offers demo accounts for the dentist, receptionist, administrator and patient roles — each one shows the screens and permissions that role would have.",
-              },
-              {
-                q: "Is there a mobile app?",
-                a: "The web app is fully responsive and works in any modern browser on phones, tablets and desktops.",
-              },
-              {
-                q: "How do I run my own copy?",
-                a: "Download or clone the project, run npm install and then npm run dev. Supabase environment variables are optional and only connect your own backend.",
-              },
-              {
-                q: "Where does the data come from?",
-                a: "All records, images and appointments are fictional fixtures written for the demo, so nothing here describes a real person or practice.",
-              },
-            ].map((item, i) => (
-              <div key={i} className="lv2-faq-item">
-                <button
-                  type="button"
-                  className="lv2-faq-q"
-                  aria-expanded={openFaq === i}
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                >
-                  <span>{item.q}</span>
-                  <span className="lv2-faq-icon" aria-hidden="true">{openFaq === i ? "−" : "+"}</span>
-                </button>
-                {openFaq === i && <p className="lv2-faq-a">{item.a}</p>}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Contact */}
-        <section id="contact" className="lv2-section lv2-contact">
-          <div className="lv2-contact-inner">
-            <div>
-              <span className="lv2-eyebrow">Get in touch</span>
-              <h2>Ready to explore the workspace?</h2>
-              <p>Sign in with one of the demo accounts on the login screen to see the dentist, reception, administration and patient views.</p>
-            </div>
-            <Button onClick={() => navigate("/login")}>
-              Sign in <ArrowRight size={17} />
-            </Button>
-          </div>
-        </section>
-
-        <footer className="lv2-footer">
-          <span>DentCare © 2026</span>
-          <span>Privacy · Terms · Contact</span>
-        </footer>
-      </div>
-    </>
-  )
-}
-
 export function RegisterAccount() {
   const { isDark, toggleTheme } = useTheme()
   const [form, setForm] = useState({
@@ -5234,7 +4873,7 @@ export function RegisterAccount() {
     <div className="login-page">
       <section className="login-art" aria-hidden="true">
         <div className="brand large">
-          <LoginToothIcon />
+          <BrandMark size={32} />
           <strong>DentCare</strong>
         </div>
         <div className="login-copy">

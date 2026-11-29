@@ -8,7 +8,7 @@ reception, administration and patient-portal workflows.
 ## Tech stack
 
 - React 19 + TypeScript + React Router (browser router)
-- Vite 8, Tailwind CSS v4 utilities + custom CSS design system (`src/index.css`)
+- Vite 8, Tailwind CSS v4 utilities + custom CSS design system (`src/index.css`, public pages in `src/styles/site.css`)
 - react-advanced-odontogram for interactive dental charting
 - Vitest + Testing Library (`src/components/ui.test.tsx`)
 - Self-hosted fonts via @fontsource: Instrument Sans (interface) and
@@ -72,30 +72,11 @@ written to your Supabase project (schema in `supabase/schema.sql`). When they
 are missing, `isSupabaseConfigured` is false and everything falls back to
 localStorage.
 
-## What changed in this pass
+## Design system
 
-- Fixed 199 double-encoded UTF-8 sequences (Â·, Â£, â€"-style mojibake) so all
-  text renders as intended (·, £, —, →, ✓, …).
-- Landing page: smooth, unclipped hero gradient; removed the invented pricing
-  tiers, the "500+ practices" claim and the HIPAA/GDPR/ISO/SOC badges; added a
-  theme toggle and honest demo-focused FAQ copy.
-- Full dark theme: every screen now has proper night tokens (surfaces, text,
-  status colours, avatars, event chips, glass topbar) with readable contrast.
-- Responsive layout at 375 / 768 / 1024 / 1440: off-canvas sidebar with
-  hamburger on ≤780px, stacking grids, horizontally scrollable tabs and
-  tables, mobile-friendly top bar.
-- Typography: self-hosted Instrument Sans (interface) + Instrument Serif
-  (display headings and big numbers).
-- Dashboard: greeting reads the live role from the shell, schedule shows
-  today's three appointments (including Ahmed Ali's 09:30 slot) with full
-  treatment text (no ellipsis truncation), fake "+N%" trend chips removed.
-- Data consistency: Liam Turner and Isla Hughes are registered patients, so
-  every appointment/request link resolves; no stale `maya-bennett` slugs.
-- Auth: register page now shares the navy auth layout with login; both use
-  the standard blue action button; password inputs have icon + reveal styling.
-- Accessibility: valid link/button nesting, aria-expanded on the FAQ,
-  labelled zoom buttons, focus-visible outlines, prefers-reduced-motion
-  support, and text contrast tuned to ≥4.5:1 in both themes.
+- One accent (`--blue`), neutral cool greys, flat surfaces, hairline borders, 6/8/12px radii, restrained shadows. All tokens live at the top of `src/index.css`; dark mode re-maps the same tokens.
+- Single typeface: Inter. No serif/italic accent words, no gradients, no glass/blur, no sparkle icons.
+- Logo: `src/components/BrandLogo.tsx` (`BrandMark`, `BrandLockup`); same artwork in `public/favicon.svg`.
 
 ## Notes
 
