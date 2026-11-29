@@ -135,7 +135,7 @@ export default function ServicesPage() {
             </div>
             <figure className="dc-svc-hero-media">
               <img
-                src="/dental-clinic-hero.png"
+                src="/dental-clinic-hero.webp"
                 alt="A modern dental clinic treatment room"
                 fetchPriority="high"
               />

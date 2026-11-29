@@ -55,9 +55,9 @@ import {
 } from "./components/ui"
 import { useTheme } from "./app/theme"
 import { isSupabaseConfigured, supabase } from "./lib/supabase"
-import xrayRight from "./assets/images/xray-right-bitewing.png"
-import xrayLeft from "./assets/images/xray-left-bitewing.png"
-import xrayPeriapical from "./assets/images/xray-periapical-36.png"
+import xrayRight from "./assets/images/xray-right-bitewing.webp"
+import xrayLeft from "./assets/images/xray-left-bitewing.webp"
+import xrayPeriapical from "./assets/images/xray-periapical-36.webp"
 import {
   ADMIN_DATA_EVENT,
   adminRoles,
@@ -508,7 +508,7 @@ export function Login() {
           <span>
             Educational environment · All patient information is fictional.
           </span>
-          <span>DentCare © 2026 · Privacy · Terms of use</span>
+          <span>DentCare © 2026</span>
         </footer>
       </section>
     </div>
@@ -4981,7 +4981,7 @@ export function RegisterAccount() {
           <span>
             Educational environment · All patient information is fictional.
           </span>
-          <span>DentCare © 2026 · Privacy · Terms of use</span>
+          <span>DentCare © 2026</span>
         </footer>
       </section>
     </div>

@@ -188,7 +188,7 @@ export default function LandingPage() {
             </div>
             <figure className="dc-hero-media">
               <img
-                src="/dental-care-smile.png"
+                src="/dental-care-smile.webp"
                 alt="A patient smiling during a gentle dental checkup"
                 fetchPriority="high"
               />
@@ -198,6 +198,32 @@ export default function LandingPage() {
             <span><Check size={16} /> Practice and patient workspaces</span>
             <span><Check size={16} /> Notes, plans, and imaging</span>
             <span><Check size={16} /> Patient-directed Fohoos handoff</span>
+          </div>
+        </section>
+
+        <section className="dc-showcase" aria-labelledby="showcase-title">
+          <div className="dc-showcase-inner">
+            <div className="dc-showcase-head" data-reveal>
+              <span className="dc-overline">The workspace</span>
+              <h2 id="showcase-title">A calm view of the whole day.</h2>
+              <p className="dc-lead">
+                Schedule, patients, and quick actions are the first thing your
+                team sees when they sign in.
+              </p>
+            </div>
+            <figure className="dc-browser" data-reveal>
+              <div className="dc-browser-bar" aria-hidden="true">
+                <span /><span /><span />
+                <small>DentCare · Dashboard</small>
+              </div>
+              <img
+                src="/workspace-dashboard.webp"
+                width={1800}
+                height={1025}
+                loading="lazy"
+                alt="The DentCare dashboard showing today's schedule, key counts, and quick actions"
+              />
+            </figure>
           </div>
         </section>
 
@@ -212,7 +238,7 @@ export default function LandingPage() {
               </p>
               <figure className="dc-care-photo">
                 <img
-                  src="/dental-clinic-hero.png"
+                  src="/dental-clinic-hero.webp"
                   alt="A calm, modern dental treatment room"
                   loading="lazy"
                 />

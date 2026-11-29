@@ -581,3 +581,39 @@ html[data-theme="dark"] .dc-cta-section { background: #0b1c1e; box-shadow: inset
 .dc-fohoos-flow span { display: inline-flex; margin: 0; color: var(--gold) }
 .dc-cta-inner .dc-button { background: var(--dc-ivory); border-color: var(--dc-ivory); color: #0c2f32 }
 .dc-cta-inner .dc-button:hover { background: #fff; border-color: #fff }
+
+/* Product showcase */
+.dc-showcase { background: var(--surface) }
+.dc-showcase-inner { width: min(var(--dc-max), calc(100% - 48px)); margin: 0 auto; padding: 96px 0 120px }
+.dc-showcase-head { max-width: 620px; margin: 0 auto 56px; text-align: center }
+.dc-showcase-head .dc-overline { justify-content: center }
+.dc-showcase-head h2 { margin: 0 0 16px; font-size: clamp(34px, 4vw, 54px); line-height: 1.08 }
+.dc-showcase-head .dc-lead { margin-inline: auto }
+.dc-browser {
+  margin: 0; overflow: hidden; border-radius: 18px; background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 50px 90px -40px rgba(12, 47, 50, .45), 0 0 0 8px color-mix(in srgb, var(--border) 55%, transparent);
+}
+.dc-browser-bar { display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--sunken) }
+.dc-browser-bar span { width: 11px; height: 11px; border-radius: 50%; background: var(--border-strong) }
+.dc-browser-bar small { margin: 0 auto; padding-right: 54px; color: var(--faint); font-size: 12px; font-weight: 500 }
+.dc-browser img { display: block; width: 100%; height: auto }
+@media (max-width: 900px) {
+  .dc-showcase-inner { padding: 64px 0 72px }
+  .dc-showcase-head { margin-bottom: 36px }
+  .dc-browser { border-radius: 12px; box-shadow: 0 30px 60px -36px rgba(12, 47, 50, .4) }
+  .dc-browser-bar { height: 32px; padding: 0 12px }
+  .dc-browser-bar span { width: 8px; height: 8px }
+}
+
+/* Responsive overrides must follow the premium layer */
+@media (max-width: 900px) {
+  .dc-hero-inner,
+  .dc-svc-hero-inner,
+  .fh-hero { grid-template-columns: 1fr }
+  .dc-hero h1 { font-size: clamp(40px, 11vw, 60px) }
+}
+@media (max-width: 480px) {
+  .dc-hero-actions .dc-button { width: 100% }
+  .dc-hero-media::before { inset: -10px 10px 10px -10px }
+}

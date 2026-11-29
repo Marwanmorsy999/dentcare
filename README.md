@@ -87,3 +87,8 @@ localStorage.
 - `scripts/fix-mojibake.py` is the encoding-fixture repair script kept for
   reference; `scripts/fix-nested-buttons.py` documents the link/button
   refactor; `scripts/make-sheets.py` was used for screenshot-based visual QA.
+
+## Configuration
+
+- `VITE_WHATSAPP_NUMBER` (optional, see `.env.example`): shows the WhatsApp button on the public site. Leave unset to hide it.
+- Social preview: `public/og-image.png` and the meta tags in `index.html` point at `https://dentcare-snowy.vercel.app`; update the domain there if you add a custom one.

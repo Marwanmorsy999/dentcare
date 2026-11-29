@@ -79,9 +79,13 @@ export default function FloatingWidgets() {
     ])
   }
 
-  const whatsappHref =
-    "https://wa.me/10000000000?text=" +
-    encodeURIComponent("Hi — I’d like to learn more about DentCare.")
+  // Set VITE_WHATSAPP_NUMBER (digits with country code, e.g. 201001234567).
+  // Without it the WhatsApp button is hidden instead of linking to a dead number.
+  const whatsappNumber = String(import.meta.env.VITE_WHATSAPP_NUMBER ?? "").replace(/\D/g, "")
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=` +
+      encodeURIComponent("Hi — I’d like to learn more about DentCare.")
+    : null
 
   return (
     <div className="dc-float" aria-live="polite">
@@ -154,16 +158,18 @@ export default function FloatingWidgets() {
         >
           {chatOpen ? <X size={20} /> : <MessageSquare size={20} />}
         </button>
-        <a
-          className="dc-float-btn dc-float-wa"
-          href={whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Chat on WhatsApp"
-          title="WhatsApp"
-        >
-          <Phone size={20} />
-        </a>
+        {whatsappHref && (
+          <a
+            className="dc-float-btn dc-float-wa"
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Chat on WhatsApp"
+            title="WhatsApp"
+          >
+            <Phone size={20} />
+          </a>
+        )}
       </div>
     </div>
   )
