@@ -1,31 +1,31 @@
 /**
- * DentCare mark: a flat tooth glyph on a solid accent tile.
- * One component is used everywhere (site, login, workspace sidebar) and the
- * same artwork lives in /public/favicon.svg.
+ * DentCare emblem: a deep-teal disc, a fine champagne ring and an outlined
+ * ivory tooth. The same artwork lives in /public/favicon.svg.
  */
-export function BrandMark({ size = 28 }: { size?: number }) {
+const TOOTH =
+  "M24 14.8c-1.6-1.3-3.7-2-5.8-2-3.5 0-5.7 2.9-5.7 6.5 0 3 1.2 5 2 7.3.9 2.4 1.1 5 1.9 7.2.4 1.3 1.4 2 2.4 2 1.5 0 2.2-1.2 2.6-3l.7-3.4c.3-1.4 1-2 1.9-2s1.6.6 1.9 2l.7 3.4c.4 1.8 1.1 3 2.6 3 1 0 2-.7 2.4-2 .8-2.2 1-4.8 1.9-7.2.8-2.3 2-4.3 2-7.3 0-3.6-2.2-6.5-5.7-6.5-2.1 0-4.2.7-5.8 2Z"
+
+export function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox="0 0 48 48"
       fill="none"
       aria-hidden="true"
       focusable="false"
       style={{ flexShrink: 0, display: "block" }}
     >
-      <rect width="32" height="32" rx="8" fill="var(--blue, #175cd3)" />
-      <path
-        fill="#fff"
-        d="M16 9.6C14.9 8.6 13.4 8 11.9 8 9.5 8 8 10 8 12.5c0 2.1.8 3.5 1.4 5.1.6 1.7.8 3.4 1.3 5 .3 1 1 1.4 1.7 1.4 1 0 1.5-.8 1.8-2l.5-2.4c.2-1 .7-1.4 1.3-1.4s1.1.4 1.3 1.4l.5 2.4c.3 1.2.8 2 1.8 2 .7 0 1.4-.4 1.7-1.4.5-1.6.7-3.3 1.3-5 .6-1.6 1.4-3 1.4-5.1C24 10 22.5 8 20.1 8c-1.5 0-3 .6-4.1 1.6Z"
-      />
+      <circle cx="24" cy="24" r="24" fill="#0c2f32" />
+      <circle cx="24" cy="24" r="21.6" stroke="#c9a96a" strokeOpacity=".7" strokeWidth=".9" />
+      <path d={TOOTH} stroke="#f6f1e7" strokeWidth="1.7" strokeLinejoin="round" />
     </svg>
   )
 }
 
-/** Mark + wordmark. `tone="light"` is for dark backgrounds (sidebar, login). */
+/** Emblem + serif wordmark. `tone="light"` is for dark backgrounds. */
 export function BrandLockup({
-  size = 28,
+  size = 32,
   tone = "dark",
   className = "dc-brand",
 }: {
@@ -36,10 +36,7 @@ export function BrandLockup({
   return (
     <span className={className}>
       <BrandMark size={size} />
-      <span
-        className="dc-wordmark"
-        style={tone === "light" ? { color: "#fff" } : undefined}
-      >
+      <span className="dc-wordmark" style={tone === "light" ? { color: "#f6f1e7" } : undefined}>
         DentCare
       </span>
     </span>

@@ -1153,7 +1153,7 @@ const chartThemes: Record<"light" | "dark", ShellProps["themeConfig"]> = {
       text: "#22384b",
       muted: "#6b7d8f",
       line: "#dfe6ed",
-      accent: "#2a6db5",
+      accent: "var(--blue)",
       accent2: "#238965",
     },
     tooth: { body: "#f0f5fa", dentin: "#f7e6c4", outline: "#8ba1b3" },
@@ -1166,7 +1166,7 @@ const chartThemes: Record<"light" | "dark", ShellProps["themeConfig"]> = {
       text: "#e2ecf5",
       muted: "#8ba0b3",
       line: "#263746",
-      accent: "#4f96da",
+      accent: "var(--blue)",
       accent2: "#35b184",
     },
     tooth: { body: "#22323f", dentin: "#5a4826", outline: "#7e93a6" },
@@ -1326,7 +1326,7 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
               darkMode={isDark}
               enableNotes={!portal}
               toothInfo={false}
-              selectionColor={isDark ? "#7cc0ff" : "#2a6db5"}
+              selectionColor={isDark ? "#7cc0ff" : "var(--blue)"}
               themeConfig={chartThemes[isDark ? "dark" : "light"]}
             />
           </div>

@@ -74,9 +74,11 @@ localStorage.
 
 ## Design system
 
-- One accent (`--blue`), neutral cool greys, flat surfaces, hairline borders, 6/8/12px radii, restrained shadows. All tokens live at the top of `src/index.css`; dark mode re-maps the same tokens.
-- Single typeface: Inter. No serif/italic accent words, no gradients, no glass/blur, no sparkle icons.
+- Palette: deep teal ink (`--navy`), teal accent (`--blue`), warm ivory/stone neutrals and one champagne detail (`--gold`). All tokens sit at the top of `src/index.css`; dark mode re-maps the same tokens.
+- Type: Newsreader (serif, headlines and wordmark) + Inter (interface), both self-hosted via @fontsource.
 - Logo: `src/components/BrandLogo.tsx` (`BrandMark`, `BrandLockup`); same artwork in `public/favicon.svg`.
+- Public pages (landing, services, Fohoos): `src/styles/site.css`. Scroll-reveal motion respects `prefers-reduced-motion`.
+- No gradients, glass blur, sparkle icons or italic accent words.
 
 ## Notes
 

@@ -1,6 +1,7 @@
 /* Typography: Inter (variable), self-hosted via @fontsource, one family for
    interface and headings. No font CDN requests. */
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/newsreader";
 @import "tailwindcss";
 
 :root {
@@ -10,34 +11,37 @@
   font-synthesis: none;
 
   /* Brand: one accent colour, everything else neutral */
-  --navy: #0f1f3a;
-  --blue: #175cd3;
-  --blue-dark: #1249a8;
-  --blue-bright: #7ab0f5;
+  --navy: #0c2f32;
+  --blue: #0e6163;
+  --blue-dark: #0a4a4c;
+  --blue-bright: #8fd0ca;
+  --gold: #b89558;
+  --gold-soft: #f1e8d6;
+  --font-display: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
 
   /* Surfaces */
-  --canvas: #f6f7f9;
-  --surface: #f9fafb;
+  --canvas: #f6f5f1;
+  --surface: #faf9f6;
   --panel: #ffffff;
-  --panel-2: #f9fafb;
-  --panel-3: #fcfcfd;
-  --sunken: #f1f3f6;
-  --raise: #f3f4f6;
-  --raise-2: #e9ecf1;
-  --tint-blue: #eff4ff;
-  --tint-line: #c7d7fe;
-  --track: #e4e7ec;
+  --panel-2: #faf9f6;
+  --panel-3: #fcfbf9;
+  --sunken: #f1efe9;
+  --raise: #efede7;
+  --raise-2: #e6e3db;
+  --tint-blue: #e8f1f0;
+  --tint-line: #bcd8d5;
+  --track: #e4e1d9;
 
   /* Lines */
-  --border: #e1e5eb;
-  --border-soft: #eceff3;
-  --border-strong: #c9d0da;
+  --border: #e4e0d7;
+  --border-soft: #eeebe4;
+  --border-strong: #cdc8bc;
 
   /* Text (all >= 4.5:1 on their light surfaces) */
-  --ink: #101828;
-  --ink-2: #344054;
-  --muted: #566074;
-  --faint: #667085;
+  --ink: #14201f;
+  --ink-2: #33403f;
+  --muted: #58645f;
+  --faint: #667069;
   --on-accent: #fff;
 
   /* Status: fill / text / hairline */
@@ -53,36 +57,36 @@
   --amber-ink: #b54708;
   --amber-bg: #fffaeb;
   --amber-line: #fedf89;
-  --blue-ink: #1249a8;
-  --blue-bg: #eff4ff;
-  --blue-line: #c7d7fe;
+  --blue-ink: #0a4a4c;
+  --blue-bg: #e8f1f0;
+  --blue-line: #bcd8d5;
   --purple: #6941c6;
   --gray-ink: #475467;
   --gray-bg: #f2f4f7;
 
   /* Avatars + icon tiles: flat fills (from == to) */
-  --ava-from: #eff4ff;
-  --ava-to: #eff4ff;
-  --ava-ink: #1249a8;
-  --ava-line: rgba(23, 92, 211, .14);
-  --tile-from: #eff4ff;
-  --tile-to: #eff4ff;
-  --tile-ink: #1249a8;
+  --ava-from: #e8f1f0;
+  --ava-to: #e8f1f0;
+  --ava-ink: #0a4a4c;
+  --ava-line: rgba(14, 97, 99, .16);
+  --tile-from: #e8f1f0;
+  --tile-to: #e8f1f0;
+  --tile-ink: #0a4a4c;
 
   /* Effects: small radii, restrained shadows */
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 12px;
-  --sh-1: 0 1px 2px rgba(16, 24, 40, .05);
-  --sh-2: 0 1px 3px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .04);
-  --sh-3: 0 4px 8px -2px rgba(16, 24, 40, .08), 0 2px 4px -2px rgba(16, 24, 40, .04);
-  --sh-4: 0 12px 16px -4px rgba(16, 24, 40, .1), 0 4px 6px -2px rgba(16, 24, 40, .04);
-  --ring: 0 0 0 3px rgba(23, 92, 211, .18);
+  --sh-1: 0 1px 2px rgba(20, 32, 31, .05);
+  --sh-2: 0 1px 3px rgba(20, 32, 31, .07), 0 1px 2px rgba(20, 32, 31, .04);
+  --sh-3: 0 4px 8px -2px rgba(20, 32, 31, .07), 0 2px 4px -2px rgba(20, 32, 31, .04);
+  --sh-4: 0 12px 16px -4px rgba(20, 32, 31, .1), 0 4px 6px -2px rgba(20, 32, 31, .04);
+  --ring: 0 0 0 3px rgba(14, 97, 99, .2);
   --glass: #ffffff;
   --glass-nav: #ffffff;
-  --scrim: rgba(16, 24, 40, .5);
-  --scroll: #c9d0da;
-  --sel: #d1e0ff;
+  --scrim: rgba(12, 47, 50, .5);
+  --scroll: #cdc8bc;
+  --sel: #cfe6e3;
   --grad-hi: #ffffff;
 }
 
@@ -100,14 +104,16 @@ a { text-decoration: none; color: inherit }
 h1, h2, h3, p { margin-top: 0 }
 /* Headings: Inter semibold, tight tracking. */
 h1 {
-  font-size: 2rem; line-height: 1.15; font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 2.25rem; line-height: 1.1; font-weight: 450;
   letter-spacing: -.02em; color: var(--ink);
 }
 h2 {
-  font-size: 1.375rem; line-height: 1.25; font-weight: 600;
-  letter-spacing: -.015em; color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.5rem; line-height: 1.2; font-weight: 450;
+  letter-spacing: -.012em; color: var(--ink);
 }
-.section-head h2 { font-size: 1.125rem }
+.section-head h2 { font-size: 1.25rem }
 h3 {
   font-size: .9375rem; font-weight: 600; margin: 20px 0 10px;
   letter-spacing: -.005em; color: var(--ink);
@@ -129,7 +135,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 
 .sidebar {
   position: fixed; z-index: 20; inset: 0 auto 0 0;
-  width: 248px; color: #c4cfdf;
+  width: 248px; color: #c3d3d1;
   background: var(--navy);
   border-right: 1px solid rgba(255, 255, 255, .06);
   padding: 22px 16px; display: flex; flex-direction: column;
@@ -149,16 +155,16 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
   display: flex; flex-direction: column; gap: 5px; color: white;
 }
 .org-card strong { font-size: 13px; font-weight: 600; letter-spacing: -.01em }
-.org-card span { font-size: 11px; color: #aebbd0 }
+.org-card span { font-size: 11px; color: #a9c0bd }
 
 .nav-label {
   font-size: 10px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .08em; color: #7d8aa0; margin: 2px 12px 9px;
+  letter-spacing: .08em; color: #789b97; margin: 2px 12px 9px;
 }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px }
 .sidebar nav a {
   position: relative; height: 41px; display: flex; align-items: center; gap: 12px;
-  padding: 0 12px; border-radius: var(--r-md); color: #b4c0d3; font-size: 13.5px; font-weight: 500;
+  padding: 0 12px; border-radius: var(--r-md); color: #b3c7c5; font-size: 13.5px; font-weight: 500;
 }
 .sidebar nav a svg { opacity: .82; flex-shrink: 0 }
 .sidebar nav a span { flex: 1 }
@@ -175,7 +181,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 .sidebar nav a.active svg { opacity: 1; color: var(--blue-bright) }
 .sidebar nav a.active::before {
   content: ""; position: absolute; left: -16px; top: 50%; translate: 0 -50%;
-  width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--blue-bright);
+  width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--gold);
 }
 
 .sidebar-bottom { margin-top: auto }
@@ -186,10 +192,10 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 }
 .privacy-card div { display: flex; flex-direction: column; gap: 5px }
 .privacy-card strong { font-size: 11.5px; font-weight: 600 }
-.privacy-card span { font-size: 10.5px; line-height: 1.5; color: #aebbd0 }
+.privacy-card span { font-size: 10.5px; line-height: 1.5; color: #a9c0bd }
 .help {
   display: flex; align-items: center; gap: 10px;
-  padding: 18px 10px 0; color: #aebbd0; font-size: 12.5px;
+  padding: 18px 10px 0; color: #a9c0bd; font-size: 12.5px;
 }
 .mobile-close { display: none; background: none; border: none; color: white; margin-left: auto; padding: 6px; border-radius: 8px }
 .mobile-close:hover { background: rgba(255,255,255,.08) }
@@ -653,7 +659,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 .treatment-progress i { height: 8px; background: var(--track); border-radius: 99px; grid-column: span 2; overflow: hidden }
 .treatment-progress em {
   display: block; width: 50%; height: 100%; border-radius: 99px;
-  background: #3b83ca;
+  background: var(--blue);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
 }
 
@@ -1032,7 +1038,7 @@ html[data-theme] .odon-scope .perio-summary-card { padding: 14px 16px }
 }
 .time-options button:hover:not(:disabled) { border-color: var(--border-strong); background: var(--raise); color: var(--blue) }
 .time-options button.active {
-  background: #3178c1; color: var(--on-accent);
+  background: var(--blue); color: var(--on-accent);
   border-color: var(--blue-dark); box-shadow: 0 6px 14px -8px rgba(23,68,118,.75);
 }
 .time-options button:disabled { opacity: .4; box-shadow: none }
@@ -1060,12 +1066,12 @@ html[data-theme] .odon-scope .perio-summary-card { padding: 14px 16px }
 }
 .brand.large { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; color: #fff; letter-spacing: -.01em }
 .login-copy { margin-top: 60px }
-.login-copy h1 { font-size: 38px; line-height: 1.12; margin: 0 0 16px; color: #fff; font-weight: 600; letter-spacing: -.025em; max-width: 440px }
-.login-copy p { font-size: 16px; color: #b4c0d3; max-width: 420px; line-height: 1.6; margin: 0 }
+.login-copy h1 { font-size: 50px; line-height: 1.05; margin: 0 0 20px; color: #f6f1e7; font-weight: 400; letter-spacing: -.03em; max-width: 480px }
+.login-copy p { font-size: 16px; color: #b3c7c5; max-width: 420px; line-height: 1.6; margin: 0 }
 .login-points { list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 14px; max-width: 420px }
-.login-points li { display: flex; align-items: flex-start; gap: 12px; color: #d6deea; font-size: 14px; line-height: 1.5 }
+.login-points li { display: flex; align-items: flex-start; gap: 12px; color: #d8e6e3; font-size: 14px; line-height: 1.5 }
 .login-points svg { flex-shrink: 0; margin-top: 1px; color: var(--blue-bright) }
-.login-art-foot small { color: #8795ab; font-size: 12px }
+.login-art-foot small { color: #7f9f9b; font-size: 12px }
 
 .login-form-wrap {
   display: flex; flex-direction: column; padding: 32px 48px;
@@ -1234,35 +1240,35 @@ html[data-theme] .odon-scope .perio-summary-card { padding: 14px 16px }
    hard-coded light gradients (avatars, stat tiles, calendar events, glass
    surfaces). The navy sidebar and the login's navy art panel stay as designed. */
 html[data-theme="dark"] {
-  --navy: #0a1426;
-  --blue: #2f6fdb;
-  --blue-dark: #4a85e8;
-  --blue-bright: #8db8f8;
+  --navy: #081a1c;
+  --blue: #1f8386;
+  --blue-dark: #2f9a9c;
+  --blue-bright: #8fd0ca;
 
   /* Surfaces */
-  --canvas: #0c111b;
-  --surface: #0f1520;
-  --panel: #131a27;
-  --panel-2: #172031;
-  --panel-3: #1a2335;
-  --sunken: #0a0f18;
-  --raise: #172031;
-  --raise-2: #1e293b;
-  --tint-blue: #14253f;
-  --tint-line: #24416b;
-  --track: #1e293b;
-  --grad-hi: #131a27;
+  --canvas: #0a1517;
+  --surface: #0d1a1c;
+  --panel: #112023;
+  --panel-2: #152729;
+  --panel-3: #182b2e;
+  --sunken: #081214;
+  --raise: #152729;
+  --raise-2: #1c3235;
+  --tint-blue: #10292b;
+  --tint-line: #1f4a4c;
+  --track: #1c3235;
+  --grad-hi: #112023;
 
   /* Lines */
-  --border: #243044;
-  --border-soft: #1c2636;
-  --border-strong: #33425a;
+  --border: #223a3d;
+  --border-soft: #1a2e30;
+  --border-strong: #2f4d50;
 
   /* Text (>= 4.5:1 on the night surfaces) */
-  --ink: #eef2f7;
-  --ink-2: #c3cbd8;
-  --muted: #99a4b5;
-  --faint: #8a96a8;
+  --ink: #eef3f1;
+  --ink-2: #c5d0cd;
+  --muted: #9aaaa6;
+  --faint: #8a9b97;
   --on-accent: #fff;
 
   /* Status */
@@ -1278,32 +1284,32 @@ html[data-theme="dark"] {
   --amber-ink: #fec84b;
   --amber-bg: #2b1f0a;
   --amber-line: #54400f;
-  --blue-ink: #8db8f8;
-  --blue-bg: #14253f;
-  --blue-line: #24416b;
+  --blue-ink: #8fd0ca;
+  --blue-bg: #10292b;
+  --blue-line: #1f4a4c;
   --purple: #b692f6;
   --gray-ink: #aab4c3;
   --gray-bg: #1c2535;
 
   /* Avatars + icon tiles */
-  --ava-from: #14253f;
-  --ava-to: #14253f;
-  --ava-ink: #8db8f8;
-  --ava-line: rgba(141, 184, 248, .2);
-  --tile-from: #14253f;
-  --tile-to: #14253f;
-  --tile-ink: #8db8f8;
+  --ava-from: #10292b;
+  --ava-to: #10292b;
+  --ava-ink: #8fd0ca;
+  --ava-line: rgba(143, 208, 202, .2);
+  --tile-from: #10292b;
+  --tile-to: #10292b;
+  --tile-ink: #8fd0ca;
 
   /* Effects */
   --sh-1: 0 1px 2px rgba(0, 0, 0, .4);
   --sh-2: 0 1px 3px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .3);
   --sh-3: 0 4px 8px -2px rgba(0, 0, 0, .5), 0 2px 4px -2px rgba(0, 0, 0, .35);
   --sh-4: 0 12px 16px -4px rgba(0, 0, 0, .55), 0 4px 6px -2px rgba(0, 0, 0, .35);
-  --glass: #131a27;
-  --glass-nav: #0c111b;
+  --glass: #112023;
+  --glass-nav: #0a1517;
   --scrim: rgba(2, 6, 14, .65);
-  --scroll: #33425a;
-  --sel: #24416b;
+  --scroll: #2f4d50;
+  --sel: #1f4a4c;
 
   color-scheme: dark;
 }
@@ -1409,3 +1415,8 @@ html[data-theme="dark"] .stat-icon.amber {
   box-shadow: inset 0 0 0 1px var(--ava-line);
 }
 .top-right .theme-toggle { flex-shrink: 0 }
+
+/* Workspace brand: serif wordmark + champagne section labels */
+.brand strong, .brand.large strong { font-family: var(--font-display); font-weight: 500; font-size: 22px; letter-spacing: -.01em }
+.brand { color: #f6f1e7 }
+.sidebar nav .nav-label, .sidebar .nav-section { color: #789b97 }

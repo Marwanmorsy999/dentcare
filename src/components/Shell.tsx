@@ -422,7 +422,7 @@ export function AppShell() {
         .top-search { transition: border-color 200ms ease, box-shadow 200ms ease, background 200ms ease, min-width 200ms ease; }
         .bell-button.has-unread { animation: dentcare-bell-pulse 1.6s ease-in-out infinite; }
         @keyframes dentcare-bell-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(194,72,63,.45); } 50% { box-shadow: 0 0 0 8px rgba(194,72,63,0); } }
-        .sidebar-toggle { background: none; border: none; color: #b4c0d3; margin-left: auto; display: grid; place-items: center; padding: 4px; border-radius: 8px; }
+        .sidebar-toggle { background: none; border: none; color: #b3c7c5; margin-left: auto; display: grid; place-items: center; padding: 4px; border-radius: 8px; }
         .sidebar-toggle:hover { background: rgba(255,255,255,.08); color: #fff; }
         .sidebar.collapsed { width: 64px; padding: 22px 8px; }
         .sidebar.collapsed .brand { justify-content: center; gap: 0; }

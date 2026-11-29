@@ -394,3 +394,190 @@
   .dc-header-actions .dc-button { display: none }
   .dc-float { right: 14px; bottom: 14px }
 }
+
+/* ═══ Premium layer ═══════════════════════════════════════════
+   Warm ivory canvas, deep-teal ink, one champagne accent, serif display
+   type. Later rules intentionally refine the base styles above. */
+
+.dental-site {
+  --dc-btn: var(--navy);
+  --dc-btn-hover: var(--blue);
+  --dc-ivory: #f6f1e7;
+  --dc-gold: #c9a96a;
+  background: var(--surface);
+}
+html[data-theme="dark"] .dental-site { --dc-btn: var(--blue); --dc-btn-hover: var(--blue-dark); --dc-gold: #c9a96a }
+
+/* Type */
+.dental-site h1,
+.dental-site h2 { font-family: var(--font-display); font-weight: 400; letter-spacing: -.025em; text-wrap: balance }
+.dc-wordmark { font-family: var(--font-display); font-size: 25px; font-weight: 500; letter-spacing: -.015em }
+.dc-footer .dc-wordmark { font-size: 21px }
+.dc-eyebrow,
+.dc-overline {
+  display: inline-flex; align-items: center; gap: 12px; margin-bottom: 22px;
+  color: var(--blue); font-family: Inter, system-ui, sans-serif;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+}
+.dc-eyebrow::before,
+.dc-overline::before { content: ""; width: 30px; height: 1px; background: var(--gold) }
+html[data-theme="dark"] .dc-eyebrow,
+html[data-theme="dark"] .dc-overline { color: var(--blue-bright) }
+
+/* Header */
+.dc-header { background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: saturate(140%) blur(10px); -webkit-backdrop-filter: saturate(140%) blur(10px); border-bottom-color: var(--border) }
+.dc-header-inner { min-height: 76px }
+.dc-nav-links a { font-size: 13.5px; letter-spacing: .01em; position: relative }
+.dc-nav-links a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .25s ease }
+.dc-nav-links a:hover::after,
+.dc-nav-links a[aria-current="page"]::after { transform: scaleX(1) }
+.dc-nav-links a:hover,
+.dc-nav-links a[aria-current="page"] { color: var(--ink) }
+.dc-theme-toggle,
+.dc-menu-toggle { border-radius: 999px; background: transparent }
+
+/* Buttons: pill, deep ink */
+.dc-button {
+  border-radius: 999px; border-color: var(--dc-btn); background: var(--dc-btn); color: var(--dc-ivory);
+  min-height: 46px; padding: 0 24px; font-size: 14px; font-weight: 550; letter-spacing: .01em;
+  box-shadow: 0 1px 2px rgba(12, 47, 50, .18);
+  transition: background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+.dc-button:hover { background: var(--dc-btn-hover); border-color: var(--dc-btn-hover); transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(12, 47, 50, .45) }
+.dc-button-small { min-height: 40px; padding: 0 18px; font-size: 13px }
+.dc-button-lg { min-height: 54px; padding: 0 32px; font-size: 15px }
+.dc-button-light { background: var(--dc-ivory); border-color: var(--dc-ivory); color: #0c2f32 }
+.dc-button-light:hover { background: #fff; border-color: #fff }
+.dc-text-link { color: var(--ink); font-weight: 550; border-bottom: 1px solid var(--gold); padding-bottom: 2px }
+.dc-text-link:hover { color: var(--blue); text-decoration: none }
+
+/* Hero */
+.dc-hero { background: var(--surface); border-bottom: 0 }
+.dc-hero-inner { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: clamp(40px, 7vw, 110px); padding: clamp(56px, 8vw, 112px) 0 clamp(48px, 6vw, 88px) }
+.dc-hero h1 { margin: 0 0 28px; font-size: clamp(46px, 6.4vw, 88px); line-height: 1.01; letter-spacing: -.035em }
+.dc-hero-description { max-width: 470px; margin-bottom: 40px; font-size: 18px; line-height: 1.7 }
+.dc-hero-actions { gap: 20px 32px }
+.dc-hero-media { position: relative; justify-self: end; width: min(100%, 470px); border: 0; background: none; overflow: visible }
+.dc-hero-media::before {
+  content: ""; position: absolute; inset: -16px 16px 16px -16px; z-index: 0;
+  border: 1px solid var(--gold); opacity: .55; border-radius: 240px 240px 28px 28px;
+}
+.dc-hero-media img { position: relative; z-index: 1; aspect-ratio: 4 / 5; border-radius: 240px 240px 24px 24px; object-position: 58% 28%; box-shadow: 0 30px 60px -30px rgba(12, 47, 50, .45) }
+.dc-hero-bottom { justify-content: center; gap: 14px 56px; padding: 26px 0 30px; border-top: 1px solid var(--border); font-size: 13.5px; letter-spacing: .01em }
+.dc-hero-bottom svg { color: var(--gold) }
+
+/* Care section: editorial numbered list */
+.dc-care { background: var(--panel); border-block: 1px solid var(--border) }
+.dc-care-inner { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(48px, 8vw, 120px); width: min(var(--dc-max), calc(100% - 48px)); margin: 0 auto; padding: 112px 0 }
+.dc-care-aside { position: sticky; top: 110px; align-self: start }
+.dc-care-aside h2 { margin: 0 0 18px; font-size: clamp(34px, 4vw, 54px); line-height: 1.08 }
+.dc-care-photo { margin: 40px 0 0; overflow: hidden; border-radius: 20px; border: 1px solid var(--border) }
+.dc-care-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 20% }
+.dc-feature-list { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--border) }
+.dc-feature { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 34px 0; border-top: 1px solid var(--border); transition: border-color .25s ease }
+.dc-feature:hover { border-top-color: var(--gold) }
+.dc-feature-num { font-family: var(--font-display); font-size: 30px; line-height: 1; color: var(--gold); font-weight: 400 }
+.dc-feature h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-family: var(--font-display); font-size: 27px; font-weight: 450; letter-spacing: -.015em; color: var(--ink) }
+.dc-feature h3 svg { color: var(--blue); flex-shrink: 0 }
+.dc-feature p { margin: 0; max-width: 440px; color: var(--muted); font-size: 16px; line-height: 1.65 }
+
+/* Portal: deep teal band */
+.dc-portal { position: relative; background: var(--navy); color: var(--dc-ivory); border: 0 }
+html[data-theme="dark"] .dc-portal { background: #0b1c1e; border-block: 1px solid var(--border) }
+.dc-portal .dc-split { padding: 120px 0 }
+.dc-portal .dc-overline { color: var(--dc-gold) }
+.dc-portal h2 { color: var(--dc-ivory) }
+.dc-portal .dc-split-copy > p { color: rgba(246, 241, 231, .72) }
+.dc-portal .dc-benefits li { color: var(--dc-ivory) }
+.dc-portal .dc-benefits li > span { color: var(--dc-gold); background: transparent; border-color: rgba(201, 169, 106, .55) }
+.dc-portal .dc-portal-preview { border: 0; border-radius: 22px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .6), 0 0 0 1px rgba(201, 169, 106, .25) }
+
+.dc-split-copy h2 { font-size: clamp(34px, 4vw, 54px); line-height: 1.08 }
+.dc-split-copy > p { font-size: 17.5px; line-height: 1.7 }
+.dc-portal-preview { border-radius: 22px }
+.dc-preview-content h3 { font-family: var(--font-display); font-size: 25px; font-weight: 450 }
+.dc-preview-calendar { color: var(--blue); background: var(--tint-blue) }
+.dc-preview-avatar { background: var(--gold-soft); color: #6b5427 }
+.dc-preview-step.is-done .dc-step-num { background: var(--blue); border-color: var(--blue) }
+
+/* Fohoos card */
+.dc-fohoos-card { border-radius: 22px; padding: 36px; box-shadow: 0 24px 50px -28px rgba(12, 47, 50, .28); position: relative }
+.dc-fohoos-card::before { content: ""; position: absolute; left: 36px; right: 36px; top: 0; height: 2px; background: var(--gold); opacity: .7 }
+.dc-fohoos-flow { font-family: var(--font-display); font-size: 30px; font-weight: 450 }
+.dc-fohoos-badge { background: var(--gold-soft); color: #6b5427 }
+html[data-theme="dark"] .dc-fohoos-badge { background: #2a2416; color: #e3cb98 }
+
+/* Assistant Q&A */
+.dc-section { padding: 120px 0 96px }
+.dc-section-head { max-width: 680px; margin-bottom: 56px }
+.dc-section-head h2 { font-size: clamp(34px, 4vw, 54px); line-height: 1.08 }
+.dc-qa-item h3 { font-family: var(--font-display); font-size: 23px; font-weight: 450; letter-spacing: -.01em; line-height: 1.25 }
+.dc-qa-item p { font-size: 15.5px }
+
+/* Call to action */
+.dc-cta-section { position: relative; overflow: hidden; margin-bottom: 96px; border: 0; border-radius: 30px; background: var(--navy); color: var(--dc-ivory); box-shadow: inset 0 0 0 1px rgba(201, 169, 106, .28) }
+html[data-theme="dark"] .dc-cta-section { background: #0b1c1e; box-shadow: inset 0 0 0 1px var(--border-strong) }
+.dc-cta-section::after { content: ""; position: absolute; right: -90px; top: 50%; width: 420px; height: 420px; transform: translateY(-50%); border: 1px solid rgba(201, 169, 106, .22); border-radius: 50% }
+.dc-cta-section::before { content: ""; position: absolute; right: -30px; top: 50%; width: 300px; height: 300px; transform: translateY(-50%); border: 1px solid rgba(201, 169, 106, .16); border-radius: 50% }
+.dc-cta-inner { position: relative; z-index: 1; padding: clamp(40px, 6vw, 80px) clamp(28px, 6vw, 80px) }
+.dc-cta-section .dc-overline { color: var(--dc-gold); margin-bottom: 16px }
+.dc-cta-inner h2 { margin-bottom: 12px; font-size: clamp(36px, 4.6vw, 60px); color: var(--dc-ivory); line-height: 1.04 }
+.dc-cta-inner p { color: rgba(246, 241, 231, .72); font-size: 17px }
+
+/* Footer */
+.dc-footer { padding: 36px 0 48px; border-top: 1px solid var(--border) }
+
+/* Services / Fohoos heroes share the editorial treatment */
+.dc-svc-hero { border-bottom: 0 }
+.dc-svc-hero-inner { padding: clamp(56px, 8vw, 104px) 0 clamp(48px, 6vw, 80px); gap: clamp(40px, 7vw, 110px) }
+.dc-svc-hero-copy h1,
+.fh-hero h1 { margin: 0 0 26px; font-size: clamp(42px, 5.6vw, 76px); line-height: 1.03; letter-spacing: -.035em }
+.dc-svc-hero-media { position: relative; justify-self: end; width: min(100%, 520px); border: 0; background: none; overflow: visible }
+.dc-svc-hero-media::before { content: ""; position: absolute; inset: -16px 16px 16px -16px; border: 1px solid var(--gold); opacity: .55; border-radius: 28px }
+.dc-svc-hero-media img { position: relative; border-radius: 24px; aspect-ratio: 4 / 5; object-fit: cover; object-position: 62% 50%; box-shadow: 0 30px 60px -30px rgba(12, 47, 50, .45) }
+.dc-svc-detail-header h2 { font-size: clamp(34px, 4vw, 52px); line-height: 1.08 }
+.dc-svc-card { border-radius: 20px; padding: 30px; transition: border-color .25s ease, transform .25s ease, box-shadow .25s ease }
+.dc-svc-card:hover { border-color: var(--gold); transform: translateY(-3px); box-shadow: 0 20px 40px -26px rgba(12, 47, 50, .35) }
+.dc-svc-card h3,
+.fh-step-card h3 { font-family: var(--font-display); font-size: 24px; font-weight: 450; letter-spacing: -.01em }
+.dc-svc-card-icon { color: var(--blue) }
+.fh-section-head h2,
+.fh-scope-copy h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(34px, 4vw, 52px); line-height: 1.08 }
+.fh-overview-card,
+.fh-scope-list,
+.fh-step-card,
+.fh-status { border-radius: 20px }
+.fh-capabilities { border-radius: 20px }
+.fh-eyebrow { font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase }
+.fh-eyebrow-dot { background: var(--gold) }
+
+/* Floating assistant */
+.dc-float-btn { border-radius: 999px }
+.dc-float-ai { background: var(--dc-btn); border-color: var(--dc-btn) }
+.dc-float-ai:hover { background: var(--dc-btn-hover) }
+.dc-float-chat { border-radius: 20px }
+.dc-float-msg.user,
+.dc-float-chat-foot button { background: var(--dc-btn) }
+
+/* Scroll reveal (only active once the hook marks the page ready) */
+.reveal-ready [data-reveal]:not(.is-visible) { opacity: 0; transform: translateY(18px) }
+.reveal-ready [data-reveal] { transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1) }
+@media (prefers-reduced-motion: reduce) {
+  .dc-button, .dc-svc-card { transition: none }
+  .dc-button:hover, .dc-svc-card:hover { transform: none }
+}
+
+@media (max-width: 900px) {
+  .dc-care-inner { grid-template-columns: 1fr; padding: 72px 0 }
+  .dc-care-aside { position: static }
+  .dc-hero-media,
+  .dc-svc-hero-media { justify-self: center; width: min(100%, 400px); margin-top: 8px }
+  .dc-portal .dc-split { padding: 80px 0 }
+  .dc-hero-bottom { justify-content: flex-start; gap: 12px 28px }
+  .dc-feature { grid-template-columns: 56px 1fr }
+  .dc-cta-section::before, .dc-cta-section::after { display: none }
+}
+.dc-fohoos-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px }
+.dc-fohoos-flow span { display: inline-flex; margin: 0; color: var(--gold) }
+.dc-cta-inner .dc-button { background: var(--dc-ivory); border-color: var(--dc-ivory); color: #0c2f32 }
+.dc-cta-inner .dc-button:hover { background: #fff; border-color: #fff }
