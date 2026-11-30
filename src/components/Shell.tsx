@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { BrandMark } from "./BrandLogo"
+import { usePractice } from "../app/practice"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import {
   CalendarDays,
@@ -114,7 +115,7 @@ const nav: Record<
   ],
   admin: [
     { label: "Manage Users", to: "/admin/users", icon: "users" },
-    { label: "Access & roles", to: "/admin/access", icon: "access" },
+    { label: "Access & roles", to: "/admin/roles", icon: "access" },
     { label: "Audit log", to: "/admin/audit", icon: "audit" },
     { label: "Settings", to: "/admin/settings", icon: "settings" },
   ],
@@ -177,6 +178,7 @@ function getInitials(fullName: string) {
 export function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
+  const practice = usePractice()
   const { isDark, toggleTheme } = useTheme()
   // Public marketing pages — no dashboard chrome
   const isLanding =
@@ -460,7 +462,7 @@ export function AppShell() {
         </div>
         {!sidebarCollapsed && (
           <div className="org-card">
-            <strong>Dental Practice</strong>
+            <strong>{practice.name}</strong>
             <span>
               {role === "admin"
                 ? "Administration"

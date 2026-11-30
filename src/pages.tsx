@@ -55,6 +55,21 @@ import {
 } from "./components/ui"
 import { useTheme } from "./app/theme"
 import { isSupabaseConfigured, supabase } from "./lib/supabase"
+import { ManageAppointmentView, TodaySchedule, clinicianNames } from "./features/appointments"
+import {
+  REASONS,
+  addAppointment,
+  endTime,
+  forPatient,
+  isLive,
+  nextAppointmentLabel,
+  requests as requestsOf,
+  updateAppointment,
+  upcoming,
+  useAppointments,
+} from "./app/appointments"
+import { money, usePractice } from "./app/practice"
+import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
 import xrayRight from "./assets/images/xray-right-bitewing.webp"
 import xrayLeft from "./assets/images/xray-left-bitewing.webp"
 import xrayPeriapical from "./assets/images/xray-periapical-36.webp"
@@ -167,6 +182,8 @@ function PatientHeader({
   portal?: boolean
   showTabs?: boolean
 }) {
+  const apptList = useAppointments()
+  const nextAppt = nextAppointmentLabel(apptList, patient)
   const tabs: readonly (readonly [string, string])[] = portal
     ? [
         ["Overview", "/my/profile"],
@@ -201,7 +218,7 @@ function PatientHeader({
         </div>
         <div>
           <small>Next appointment</small>
-          <strong>{patient.nextAppointment}</strong>
+          <strong>{nextAppt}</strong>
         </div>
         <Badge tone={patient.status === "Active" ? "green" : "gray"}>
           {patient.status === "Active" ? "Active patient" : "Inactive patient"}
@@ -423,7 +440,7 @@ export function Login() {
         >
           <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
           <span className="practice">
-            <Building2 size={14} /> Dental Practice
+            <Building2 size={14} /> {usePractice().name}
           </span>
           <h2>Welcome back</h2>
           <p>Sign in to your DentCare workspace.</p>
@@ -515,26 +532,62 @@ export function Login() {
   )
 }
 
+type StoredPlan = { id: string; patient_slug?: string; title?: string; status?: string }
+
+function readStoredPlans(): StoredPlan[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
+    return Array.isArray(raw) ? raw : []
+  } catch {
+    return []
+  }
+}
+
+const DASH_NAMES: Record<string, string> = {
+  dentist: "Mohamed",
+  receptionist: "Fady",
+  admin: "Marwan",
+  patient: "Ahmed",
+}
+
 export function Dashboard() {
   const navigate = useNavigate()
-  /* Read the live role from the shell's outlet context instead of a stale
-     localStorage snapshot: switching demo account updates the greeting
-     immediately, even when the new role lands on the same /dashboard route. */
+  /* Read the live role from the shell's outlet context so switching account
+     updates the greeting immediately. */
   const outlet = useOutletContext<{ role?: string }>()
   const role =
     outlet?.role ??
     (localStorage.getItem("dentcare-role") as string | null) ??
     "dentist"
-  const hour = new Date().getHours()
-  const timeOfDay =
-    hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
-  const names: Record<string, string> = {
-    dentist: "Mohamed",
-    receptionist: "Fady",
-    admin: "Marwan",
-    patient: "Ahmed",
-  }
-  const greeting = `Good ${timeOfDay}, ${names[role] || ""}`.trim()
+  const now = useNow()
+  const list = useAppointments()
+  const today = now.toLocaleDateString("en-CA")
+  const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+  const greeting = `Good ${timeOfDayFor(now)}, ${DASH_NAMES[role] || ""}`.trim()
+
+  const myClinician = role === "dentist" ? "Dr Mohamed Tareq" : undefined
+  const todays = list
+    .filter((a) => a.date === today && (a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Completed"))
+    .filter((a) => !myClinician || a.clinician === myClinician)
+    .sort((a, b) => a.time.localeCompare(b.time))
+  const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
+  const pending = requestsOf(list)
+  const plans = readStoredPlans()
+  const accepted = plans.filter((p) => p.status === "Accepted")
+  const baselinePlans = patients.filter((p) => p.populated).length
+  const planCount = baselinePlans + accepted.length
+  const sixMonthsAgo = new Date(now)
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+  const recallsDue = patients.filter((p) => {
+    const last = Date.parse(p.lastVisit)
+    return (
+      p.status === "Active" &&
+      !Number.isNaN(last) &&
+      last < sixMonthsAgo.getTime() &&
+      upcoming(forPatient(list, p)).length === 0
+    )
+  }).length
+
   return (
     <>
       <style>{`
@@ -543,7 +596,7 @@ export function Dashboard() {
           padding: 36px 16px; text-align: center; color: var(--muted);
         }
         .schedule-empty strong { color: var(--ink); font-size: 15px; }
-        .schedule-empty p { margin: 0; font-size: 13px; max-width: 320px; line-height: 1.5; }
+        .schedule-empty p { margin: 0 0 8px; font-size: 13px; max-width: 320px; line-height: 1.5; }
         .schedule-empty svg { color: var(--blue); margin-bottom: 4px; }
         .treatment-progress { align-items: center; }
         .treatment-progress b { font-variant-numeric: tabular-nums; }
@@ -551,9 +604,9 @@ export function Dashboard() {
       <div className="dashboard-welcome">
         <PageTitle
           title={greeting}
-          subtitle="Thursday, 08 October 2026 · Here's what's happening today."
+          subtitle={`${longDate(now)} · Here's what's happening today.`}
           action={
-            <Button onClick={() => navigate("/appointments/manage")}>
+            <Button onClick={() => navigate("/appointments")}>
               <Plus size={16} /> New appointment
             </Button>
           }
@@ -564,43 +617,39 @@ export function Dashboard() {
           icon={Users}
           value={String(patients.length)}
           label="Registered patients"
-          hint={`${patients.filter((p) => p.populated).length} with a clinical record`}
+          hint={`${patients.filter((p) => p.status === "Active").length} active`}
           tone="blue"
         />
         <StatCard
           icon={CalendarDays}
-          value={String(clinicians[0]?.appts.length ?? 0)}
-          label="My appointments today"
-          hint={
-            clinicians[0]?.appts[0]
-              ? `Next at ${clinicians[0].appts[0][0]}`
-              : "No appointments booked"
-          }
+          value={String(todays.length)}
+          label={myClinician ? "My appointments today" : "Appointments today"}
+          hint={nextToday ? `Next at ${nextToday.time}` : todays.length ? "All done for today" : "None booked"}
           tone="green"
         />
         <StatCard
           icon={Stethoscope}
-          value={String(patients.filter((p) => p.populated).length)}
+          value={String(planCount)}
           label="Active treatment plans"
-          hint="2 procedures scheduled"
+          hint={planCount === 1 ? "1 patient in treatment" : `${planCount} patients in treatment`}
           tone="purple"
         />
         <StatCard
           icon={Clock}
-          value="2"
+          value={String(pending.length)}
           label="Requests awaiting review"
-          hint="Not yet booked"
+          hint={pending.length ? "Not yet booked" : "Nothing waiting"}
           tone="amber"
         />
       </div>
       <div className="dashboard-grid">
         <Card className="span-2">
           <SectionHead
-            title="My schedule today"
+            title={myClinician ? "My schedule today" : "Schedule today"}
             action="View full schedule"
             actionTo="/appointments"
           />
-          <DoctorSchedulePreview />
+          <TodaySchedule clinician={myClinician} />
         </Card>
         <Card>
           <SectionHead title="Quick actions" />
@@ -610,7 +659,7 @@ export function Dashboard() {
               <span>Register patient</span>
               <ChevronRight />
             </Link>
-            <Link to="/appointments/manage">
+            <Link to="/appointments">
               <CalendarDays />
               <span>Book appointment</span>
               <ChevronRight />
@@ -628,39 +677,49 @@ export function Dashboard() {
           </div>
         </Card>
         <Card>
-          <SectionHead
-            title="Waiting on reception"
-            action="Manage"
-            actionTo="/appointments/manage"
-          />
+          <SectionHead title="Waiting on reception" action="Manage" actionTo="/appointments" />
           <div className="follow">
-            <b>2</b>
+            <b>{pending.length}</b>
             <span>Booking requests awaiting review</span>
           </div>
           <div className="follow">
-            <b>1</b>
-            <span>Patient with an accepted plan</span>
+            <b>{accepted.length}</b>
+            <span>Accepted plans to schedule</span>
           </div>
           <div className="follow">
-            <b>0</b>
+            <b>{recallsDue}</b>
             <span>Recall appointments due</span>
           </div>
         </Card>
         <Card className="span-2">
-          <SectionHead title="Active treatments" action="View plans" actionTo="/patients" />
-          {patients.some((p) => p.populated) ? (
-            <Link className="treatment-progress" to="/patients/ahmed-ali/treatment-plan">
-              <span>Ahmed Ali · Caries management</span>
-              <b>2 of 4 scheduled (50%)</b>
-              <i>
-                <em />
-              </i>
-            </Link>
-          ) : (
+          <SectionHead title="Active treatments" action="View patients" actionTo="/patients" />
+          {planCount === 0 ? (
             <Notice tone="info">
-              No patients have an accepted treatment plan yet. Create one from a
-              patient record to see progress here.
+              No patients have an accepted treatment plan yet. Create one from a patient record to see progress here.
             </Notice>
+          ) : (
+            <>
+              {patients.some((p) => p.populated) && (
+                <Link className="treatment-progress" to="/patients/ahmed-ali/treatment-plan">
+                  <span>Ahmed Ali · Caries management</span>
+                  <b>2 of 4 scheduled (50%)</b>
+                  <i>
+                    <em />
+                  </i>
+                </Link>
+              )}
+              {accepted.slice(0, 4).map((pl) => {
+                const pt = patients.find((x) => x.slug === pl.patient_slug)
+                return (
+                  <Link className="follow" key={pl.id} to={pt ? `/patients/${pt.slug}/treatment-plan` : "/patients"}>
+                    <b>{pt?.initials ?? "—"}</b>
+                    <span>
+                      {pt?.name ?? "Patient"} · {pl.title ?? "Treatment plan"}
+                    </span>
+                  </Link>
+                )
+              })}
+            </>
           )}
         </Card>
       </div>
@@ -696,63 +755,6 @@ function SectionHead({
     </div>
   )
 }
-function DoctorSchedulePreview() {
-  const clinician = clinicians[0]
-  if (!clinician || clinician.appts.length === 0) {
-    return (
-      <div className="schedule-empty">
-        <CalendarDays size={34} />
-        <strong>No appointments scheduled</strong>
-        <p>
-          {clinician
-            ? `${clinician.name}'s schedule is clear for today. Book a new visit or enjoy the breathing room.`
-            : "No clinician schedule is available yet. Appointments will appear here once booked."}
-        </p>
-      </div>
-    )
-  }
-  return (
-    <div className="schedule-preview">
-      <div className="schedule-preview-head">
-        <span>
-          <strong>{clinician.name}</strong>
-          <small>{clinician.role}</small>
-        </span>
-        <Badge tone="blue">{clinician.appts.length} appointments</Badge>
-      </div>
-      <div className="schedule-preview-list">
-        {clinician.appts.map(([time, patientName, detail, tone]) => {
-          const patient = findPatientByName(patientName)
-          const detailParts = detail.split(" · ")
-          const status = detailParts.at(-1) ?? "Scheduled"
-          const treatment = detailParts.slice(0, -1).join(" · ")
-          return (
-            <Link
-              className={`schedule-preview-appt ${tone}`}
-              key={`${time}-${patientName}`}
-              to={patient ? `/patients/${patient.slug}` : "/appointments"}
-            >
-              <span className="schedule-preview-time">
-                <time>{time}</time>
-                <small>{addMinutes(time, 45)}</small>
-              </span>
-              <span className="schedule-preview-body">
-                <strong>{patientName}</strong>
-                <small>{treatment}</small>
-              </span>
-              <span className="schedule-preview-status">{status}</span>
-              <ChevronRight size={16} />
-            </Link>
-          )
-        })}
-      </div>
-      <div className="schedule-preview-now">
-        <span>09:12 now</span>
-      </div>
-    </div>
-  )
-}
-
 function PatientTable({ caption }: { caption?: string }) {
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("All patients")
@@ -1000,7 +1002,7 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
               <Info label="Phone" value={patient.phone} />
               <Info label="Email" value={patient.email} />
               <Info label="Address" value={patient.address} />
-              <Info label="NHS number" value={patient.nhsNumber} />
+              <Info label="National ID" value={patient.nhsNumber} />
               <Info label="Registered" value={`${patient.registeredOn}`} />
               <Info label="Taken by" value={patient.registeredBy} />
             </div>
@@ -1795,16 +1797,16 @@ export function RecordDiagnosis() {
 }
 
 const procedures = [
-  ["Composite restoration", "16", "£180.00", "Scheduled", "08 Oct · 09:30"],
-  ["Restoration polish", "26", "£40.00", "Planned", "15 Oct · proposed"],
+  ["Composite restoration", "16", money(180.00), "Scheduled", "08 Oct · 09:30"],
+  ["Restoration polish", "26", money(40.00), "Planned", "15 Oct · proposed"],
   [
     "Scale & oral hygiene instruction",
     "Full mouth",
-    "£90.00",
+    money(90.00),
     "Planned",
     "15 Oct · proposed",
   ],
-  ["Endodontic review", "36", "£60.00", "Scheduled", "22 Oct · 09:30"],
+  ["Endodontic review", "36", money(60.00), "Scheduled", "22 Oct · 09:30"],
 ]
 function ProcedureTable({ patient = false }: { patient?: boolean }) {
   return (
@@ -1883,11 +1885,11 @@ export function TreatmentPlan() {
       `treatment-plan-${patient.id}.txt`,
       [
         `Treatment plan: ${patient.name} (${patient.id})`,
-        "Composite restoration (tooth 16): £180.00",
-        "Restoration polish (tooth 26): £40.00",
-        "Scale and oral hygiene instruction: £90.00",
-        "Endodontic review (tooth 36): £60.00",
-        "Estimated total: £370.00",
+        `Composite restoration (tooth 16): ${money(180.00)}`,
+        `Restoration polish (tooth 26): ${money(40.00)}`,
+        `Scale and oral hygiene instruction: ${money(90.00)}`,
+        `Endodontic review (tooth 36): ${money(60.00)}`,
+        `Estimated total: ${money(370.00)}`,
       ].join("\n"),
     )
     setSaved(true)
@@ -1948,7 +1950,7 @@ export function TreatmentPlan() {
                   <div>
                     <strong>{p.title ?? "Treatment plan"}</strong>
                     <span>
-                      {p.status ?? "Draft"} · £{Number(p.total ?? 0).toFixed(2)}
+                      {p.status ?? "Draft"} · {money(p.total ?? 0)}
                     </span>
                     <small>{p.created_at ?? p.date ?? ""}</small>
                   </div>
@@ -1972,7 +1974,7 @@ export function TreatmentPlan() {
           <ProcedureTable />
           <small>
             Created 24 Sep 2026 · Dr Mohamed Tareq · Consent recorded · GRP —
-            Clinical fees are VAT exempt.
+            Amounts are shown in the practice currency.
           </small>
         </Card>
         <PlanSummary />
@@ -1986,9 +1988,9 @@ function PlanSummary() {
   return (
     <Card>
       <SectionHead title="Plan summary" />
-      <Info label="Total estimated cost" value="£370.00" />
-      <Info label="Paid to date" value="£0.00" />
-      <Info label="Estimated balance" value="£370.00" />
+      <Info label="Total estimated cost" value={money(370.00)} />
+      <Info label="Paid to date" value={money(0.00)} />
+      <Info label="Estimated balance" value={money(370.00)} />
       <hr />
       <h3>Follow-up scheduling</h3>
       <p>
@@ -2089,7 +2091,7 @@ export function CreateTreatmentPlan() {
                 <small>Tooth {p.tooth}</small>
               </span>
               <label>
-                Fee £
+                Fee ({usePractice().currency})
                 <input
                   type="number"
                   value={fees[i]}
@@ -2123,7 +2125,7 @@ export function CreateTreatmentPlan() {
           <SectionHead title="Summary" />
           <div className="total">
             <span>Estimated total</span>
-            <strong>£{total.toFixed(2)}</strong>
+            <strong>{money(total)}</strong>
           </div>
           <SelectField
             label="Consent status"
@@ -2274,7 +2276,7 @@ export function RegisterPatient() {
               onChange={(e) => set("address")(e.target.value)}
             />
             <Field
-              label="Postcode *"
+              label="City / area *"
               value={form.postcode}
               onChange={(e) => set("postcode")(e.target.value)}
             />
@@ -2299,7 +2301,7 @@ export function RegisterPatient() {
             <SelectField label="Payment category">
               <option>Self-pay</option>
               <option>Insurance</option>
-              <option>NHS</option>
+              <option>Corporate plan</option>
             </SelectField>
           </div>
           <label className="check">
@@ -2384,274 +2386,12 @@ export function RegisterPatient() {
   )
 }
 
-type ScheduleTone = "green" | "blue" | "gray" | "amber"
-
-/** Today's clinic roster. Ahmed Ali's 09:30 slot matches the appointment shown
- *  in the portal, the treatment plan and the invoice, so every screen tells
- *  the same story. Liam Turner and Isla Hughes are the two reception requests. */
-const clinicians: {
-  name: string
-  role: string
-  appts: [string, string, string, ScheduleTone][]
-}[] = [
-  {
-    name: "Dr Mohamed Tareq",
-    role: "General dentist · Surgery 1",
-    appts: [
-      ["09:30", "Ahmed Ali", "Composite restoration · tooth 16 · Scheduled", "blue"],
-      ["11:15", "Liam Turner", "Post-extraction review · Confirmed", "green"],
-      ["14:00", "Isla Hughes", "Periodontal reassessment · Planned", "amber"],
-    ],
-  },
-]
-/** Flattened so the detail panel can resolve any booked slot, not just Maya's. */
-const todaysAppointments = clinicians.flatMap((c) =>
-  c.appts.map(([time, patientName, detail, tone]) => ({
-    time,
-    patientName,
-    detail,
-    tone,
-    clinician: c.name,
-    location: c.role.split(" · ")[0],
-  })),
-)
-
-function addMinutes(start: string, mins: number) {
-  const [h, m] = start.split(":").map(Number)
-  const end = h * 60 + m + mins
-  return `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`
-}
-
-export function Appointments() {
-  const navigate = useNavigate()
-  const [items, setItems] = useState<
-    { id: string; patientName: string; clinician: string; date: string; time: string; reason: string; status: string }[]
-  >(() => {
-    try {
-      return JSON.parse(localStorage.getItem("dentcare-appointments") ?? "[]")
-    } catch {
-      return []
-    }
-  })
-  const [booking, setBooking] = useState({
-    patientName: "",
-    clinician: "Dr Mohamed Tareq",
-    date: new Date().toISOString().slice(0, 10),
-    time: "09:00",
-    reason: "Examination",
-  })
-  const [notice, setNotice] = useState(false)
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return
-    let cancelled = false
-    supabase
-      .from("appointments")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
-        if (cancelled || !Array.isArray(data)) return
-        const mapped = data.map((row: any) => ({
-          id: row.id,
-          patientName: row.patient_name,
-          clinician: row.clinician,
-          date: row.date,
-          time: row.time,
-          reason: row.reason,
-          status: row.status,
-        }))
-        setItems(mapped)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  function persist(next: typeof items) {
-    setItems(next)
-    localStorage.setItem("dentcare-appointments", JSON.stringify(next))
-    if (isSupabaseConfigured) {
-      // upsert all is heavy; instead upsert the latest added. We'll upsert each item individually is costly.
-      // For simplicity, upsert the first (newest) item.
-      const newest = next[0]
-      if (newest) {
-        supabase
-          .from("appointments")
-          .upsert({
-            id: newest.id,
-            patient_name: newest.patientName,
-            clinician: newest.clinician,
-            date: newest.date,
-            time: newest.time,
-            reason: newest.reason,
-            status: newest.status,
-          })
-          .then(() => undefined)
-          .catch(() => undefined)
-      }
-    }
-  }
-
-  function book() {
-    if (!booking.patientName.trim()) return
-    const next = [
-      {
-        id: `APPT-${Date.now()}`,
-        patientName: booking.patientName.trim(),
-        clinician: booking.clinician,
-        date: booking.date,
-        time: booking.time,
-        reason: booking.reason,
-        status: "Scheduled",
-      },
-      ...items,
-    ]
-    persist(next)
-    setBooking({ ...booking, patientName: "", reason: "Examination" })
-    setNotice(true)
-  }
-
-  function toggleStatus(id: string) {
-    const next = items.map((a) =>
-      a.id === id
-        ? { ...a, status: a.status === "Completed" ? "Scheduled" : "Completed" }
-        : a,
-    )
-    persist(next)
-  }
-
-  function remove(id: string) {
-    persist(items.filter((a) => a.id !== id))
-    if (isSupabaseConfigured) {
-      supabase.from("appointments").delete().eq("id", id).then(() => undefined).catch(() => undefined)
-    }
-  }
-
-  return (
-    <>
-      <PageTitle
-        title="Appointments"
-        subtitle="Manage the practice schedule"
-        action={
-          <Button onClick={() => navigate("/appointments/manage")}>
-            <Plus size={16} /> New appointment
-          </Button>
-        }
-      />
-      {notice && <Notice tone="success">Appointment booked.</Notice>}
-      <div className="content-grid wide-left">
-        <Card>
-          <SectionHead title="Book appointment" />
-          <div className="form-grid">
-            <Field
-              label="Patient name *"
-              value={booking.patientName}
-              onChange={(e) =>
-                setBooking((b) => ({ ...b, patientName: e.target.value }))
-              }
-              placeholder="e.g. Ahmed Ali"
-            />
-            <SelectField
-              label="Clinician"
-              value={booking.clinician}
-              onChange={(e) =>
-                setBooking((b) => ({ ...b, clinician: e.target.value }))
-              }
-            >
-              <option>Dr Mohamed Tareq</option>
-            </SelectField>
-            <Field
-              label="Date *"
-              type="date"
-              value={booking.date}
-              onChange={(e) =>
-                setBooking((b) => ({ ...b, date: e.target.value }))
-              }
-            />
-            <SelectField
-              label="Time"
-              value={booking.time}
-              onChange={(e) =>
-                setBooking((b) => ({ ...b, time: e.target.value }))
-              }
-            >
-              {["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Reason"
-              value={booking.reason}
-              onChange={(e) =>
-                setBooking((b) => ({ ...b, reason: e.target.value }))
-              }
-            >
-              <option>Examination</option>
-              <option>Restoration</option>
-              <option>Hygiene</option>
-              <option>Consultation</option>
-              <option>Follow-up</option>
-            </SelectField>
-          </div>
-          <div className="form-actions">
-            <Button
-              disabled={!booking.patientName.trim()}
-              onClick={book}
-            >
-              <Check size={16} /> Book
-            </Button>
-          </div>
-        </Card>
-        <Card>
-          <SectionHead title="Scheduled appointments" action={`${items.length} total`} />
-          {items.length === 0 ? (
-            <Notice tone="info">No appointments booked yet.</Notice>
-          ) : (
-            <div className="audit-list">
-              {items.map((a) => (
-                <article key={a.id}>
-                  <div className="audit-icon">
-                    <CalendarDays size={17} />
-                  </div>
-                  <div>
-                    <strong>{a.patientName} · {a.reason}</strong>
-                    <span>{a.date} at {a.time} · {a.clinician}</span>
-                    <small>{a.id}</small>
-                  </div>
-                  <div className="form-actions" style={{ marginTop: 0 }}>
-                    <Badge tone={a.status === "Completed" ? "green" : "blue"}>
-                      {a.status}
-                    </Badge>
-                    <Button variant="secondary" onClick={() => toggleStatus(a.id)}>
-                      {a.status === "Completed" ? "Reopen" : "Complete"}
-                    </Button>
-                    <Button variant="ghost" onClick={() => remove(a.id)}>
-                      Remove
-                    </Button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
-    </>
-  )
-}
-
-type Tab =
-  | "Book appointment"
-  | "Reschedule"
-  | "Cancel appointment"
-  | "Requested"
+export { Appointments } from "./features/appointments"
+export { PracticeSettingsPage as Settings } from "./features/settings"
 
 export function ManageAppointment() {
-  const [saved, setSaved] = useState(false)
-  const [cancelled, setCancelled] = useState(false)
-  const [activeTab, setActiveTab] = useState<Tab>("Reschedule")
   const navigate = useNavigate()
-  const contextPatient = usePatientContext()
-  const patient = contextPatient ?? portalPatient
+  const patient = usePatientContext() ?? portalPatient
   if (!patient) {
     return <NoPatientSelected purpose="manage appointment" />
   }
@@ -2667,243 +2407,8 @@ export function ManageAppointment() {
         }
       />
       <PatientHeader patient={patient} allergy={false} showTabs={false} />
-      <div className="tabs sub-tabs">
-        {[
-          "Book appointment",
-          "Reschedule",
-          "Cancel appointment",
-          "Requested",
-        ].map((tab) => (
-          <button
-            type="button"
-            className={activeTab === tab ? "active" : ""}
-            onClick={() => setActiveTab(tab as Tab)}
-            key={tab}
-          >
-            {tab === "Requested" ? "Requested appointments (2)" : tab}
-          </button>
-        ))}
-      </div>
-      {activeTab === "Book appointment" && (
-        <Notice tone="info">
-          Complete the booking form below, then save to place{" "}
-          {patient.name} in the calendar. A booked slot does not mean treatment
-          has been completed.
-        </Notice>
-      )}
-      {activeTab === "Cancel appointment" && (
-        <Notice tone="warning">
-          Cancelling releases the time slot and keeps{" "}
-          {patient.name}&apos;s treatment planned, not completed. Use the
-          cancellation controls on the right.
-        </Notice>
-      )}
-      {activeTab === "Requested" && (
-        <Card>
-          <SectionHead title="Requests awaiting a booking" action="2 pending" />
-          <Notice tone="info">
-            Two appointment requests are waiting. Review them in the list beside
-            the booking form, then book a confirmed slot from the patient's
-            record.
-          </Notice>
-        </Card>
-      )}
-      {cancelled && (
-        <Notice tone="success">
-          Appointment cancelled and patient notification prepared.
-        </Notice>
-      )}
-      <div className="content-grid wide-left">
-        <Card>
-          <SectionHead title="Appointment details" />
-          {saved ? (
-            <Notice tone="success">
-              Appointment updated and confirmation sent to {patient.name}.
-            </Notice>
-          ) : (
-            <Notice tone="info">
-              Confirmed booking · Thu 08 Oct 2026, 09:30–10:15. Nothing changes
-              until you save.
-            </Notice>
-          )}
-          <div className="form-grid">
-            <Field
-              label="Patient *"
-              value={`${patient.name} · ${patient.id}`}
-              readOnly
-            />
-            <SelectField
-              label="Appointment type *"
-              defaultValue={
-                patient.populated ? "Composite restoration · tooth 16" : ""
-              }
-            >
-              <option value="" disabled>
-                Select a type
-              </option>
-              <option>Composite restoration · tooth 16</option>
-              <option>Examination · new patient</option>
-              <option>Hygiene · scale and polish</option>
-              <option>Post-extraction review</option>
-              <option>Endodontic review</option>
-            </SelectField>
-            <SelectField
-              label="Clinician *"
-              defaultValue={patient.clinician}
-            >
-              <option>Dr Mohamed Tareq</option>
-            </SelectField>
-            <SelectField label="Location *" defaultValue="Surgery 1">
-              <option>Surgery 1</option>
-              <option>Surgery 2</option>
-              <option>Hygiene room</option>
-            </SelectField>
-            <Field label="Date *" type="date" defaultValue="2026-10-08" />
-            <SelectField label="Start time *">
-              <option>09:30</option>
-              <option>10:30</option>
-            </SelectField>
-            <SelectField label="Duration *">
-              <option>15 minutes</option>
-              <option>30 minutes</option>
-              <option>45 minutes</option>
-              <option>60 minutes</option>
-            </SelectField>
-            <SelectField label="Status *">
-              <option>Confirmed</option>
-              <option>Scheduled</option>
-              <option>Cancelled</option>
-            </SelectField>
-          </div>
-          <Field
-            label="Linked plan"
-            defaultValue={
-              patient.populated ? "TP-2026-084 · £180.00" : "No plan on record"
-            }
-            readOnly
-          />
-          <label className="field">
-            <span>Reception notes / reason for change</span>
-            <textarea
-              defaultValue={
-                patient.populated
-                  ? "Reconfirm arrival time by email. Leave booked time unchanged until patient agrees."
-                  : ""
-              }
-              placeholder="Why is this appointment changing?"
-            />
-          </label>
-          <label className="check">
-            <input type="checkbox" defaultChecked /> Send updated appointment
-            confirmation to {patient.email}
-          </label>
-          <small className="green-text">
-            ✓ Clinician and Surgery 1 are available for this booked slot.
-          </small>
-          <div className="form-actions">
-            <Button variant="ghost" onClick={() => navigate("/appointments")}>
-              Cancel
-            </Button>
-            <Button onClick={() => setSaved(true)}>
-              <Check size={16} /> Save changes
-            </Button>
-          </div>
-          <small style={{ color: "var(--muted)" }}>
-            09:12 BST · No changes saved
-          </small>
-        </Card>
-        <div className="stack">
-          <Card>
-            <SectionHead title="Requested appointments" />
-            <Badge tone="amber">2 awaiting review</Badge>
-            <small
-              style={{
-                color: "var(--muted)",
-                display: "block",
-                marginBottom: 8,
-              }}
-            >
-              Not confirmed bookings
-            </small>
-            <RequestMini
-              name="Liam Turner"
-              dc="DC-001198"
-              slug="liam-turner"
-              reason="Post-extraction review"
-              pref="Prefers 09 Oct, morning · Dr Mohamed Tareq"
-            />
-            <RequestMini
-              name="Isla Hughes"
-              dc="DC-001076"
-              slug="isla-hughes"
-              reason="Periodontal reassessment"
-              pref="Prefers 12 Oct, afternoon · any clinician"
-            />
-          </Card>
-          <Card>
-            <SectionHead title="Cancellation controls" />
-            <SelectField label="Cancellation reason *">
-              <option>Select a reason</option>
-              <option>Patient request</option>
-              <option>Clinician unavailable</option>
-              <option>Emergency</option>
-            </SelectField>
-            <small className="body-copy">
-              Cancelling releases the time slot. Treatment stays planned, not
-              completed.
-            </small>
-            <label className="check">
-              <input type="checkbox" defaultChecked /> Notify patient of
-              cancellation
-            </label>
-            <Button variant="danger" onClick={() => setCancelled(true)}>
-              Cancel appointment
-            </Button>
-          </Card>
-        </div>
-      </div>
+      <ManageAppointmentView patient={patient} />
     </>
-  )
-}
-function RequestMini({
-  name,
-  dc,
-  slug,
-  reason,
-  pref,
-}: {
-  name: string
-  dc: string
-  slug: string
-  reason: string
-  pref: string
-}) {
-  const [status, setStatus] = useState<"pending" | "reviewed" | "declined">(
-    "pending",
-  )
-
-  return (
-    <div className="request-mini">
-      <strong>{name}</strong>
-      <small>{dc}</small>
-      <b>{reason}</b>
-      <small>{pref}</small>
-      <div>
-        <Button onClick={() => setStatus("reviewed")}>Review &amp; book</Button>
-        <Button variant="ghost" onClick={() => setStatus("declined")}>
-          Decline
-        </Button>
-      </div>
-      {status === "reviewed" && (
-        <>
-          <Badge tone="green">Marked for booking</Badge>
-          <Link className="text-link" to={`/patients/${slug}`}>
-            Open {name}&apos;s record to book →
-          </Link>
-        </>
-      )}
-      {status === "declined" && <Badge tone="gray">Declined</Badge>}
-    </div>
   )
 }
 
@@ -2946,7 +2451,7 @@ export function BillingPage() {
         "Invoice preview: INV-2026-1284",
         `Patient: ${patient.name} (${patient.id})`,
         "Procedure: Composite restoration (tooth 16)",
-        "Amount: £180.00",
+        `Amount: ${money(180.00)}`,
         `Status: ${recorded ? "Payment recorded" : "Draft unpaid"}`,
       ].join("\n"),
     )
@@ -2962,7 +2467,7 @@ export function BillingPage() {
         "Receipt",
         "Invoice: INV-2026-1284",
         `Patient: ${patient.name}`,
-        "Amount received: £180.00",
+        `Amount received: ${money(180.00)}`,
         `Reference: ${ref}`,
       ].join("\n"),
     )
@@ -3040,15 +2545,15 @@ export function BillingPage() {
             <strong>Composite restoration · scheduled 08 Oct, 09:30</strong>
             <span>16</span>
             <span>1</span>
-            <span>£180.00</span>
-            <strong>£180.00</strong>
+            <span>{money(180)}</span>
+            <strong>{money(180)}</strong>
           </div>
           <div className="invoice-total">
-            <Info label="Subtotal / VAT" value="£180.00 / VAT-exempt" />
-            <Info label="Draft invoice total" value="£180.00" />
+            <Info label="Subtotal" value={money(180)} />
+            <Info label="Draft invoice total" value={money(180.00)} />
             <Info
               label="Payment recorded"
-              value={recorded ? "£180.00" : "£0.00"}
+              value={recorded ? money(180.00) : money(0.00)}
             />
           </div>
           <Notice tone="warning">
@@ -3074,24 +2579,24 @@ export function BillingPage() {
             </div>
           ))}
           <small className="body-copy">
-            Whole plan £370.00 = this visit £180.00 + remaining estimate
-            £190.00. Not all procedures are invoiced.
+            Whole plan {money(370)} = this visit {money(180)} + remaining estimate{" "}
+            {money(190)}. Not all procedures are invoiced.
           </small>
         </Card>
         <Card>
           <SectionHead title="Payment & receipt" />
-          <Info label="Whole-plan estimated total" value="£370.00" />
+          <Info label="Whole-plan estimated total" value={money(370.00)} />
           <div className="detail-grid">
-            <Info label="Paid to date" value={recorded ? "£180.00" : "£0.00"} />
+            <Info label="Paid to date" value={recorded ? money(180.00) : money(0.00)} />
             <Info
               label="Estimated balance"
-              value={recorded ? "£190.00" : "£370.00"}
+              value={recorded ? money(190.00) : money(370.00)}
             />
           </div>
           <small className="body-copy">
-            GBP · Clinical fees are VAT-exempt
+            {usePractice().currency} · Amounts as quoted
           </small>
-          <Field label="Payment amount" defaultValue="£180.00" />
+          <Field label="Payment amount" defaultValue={money(180.00)} />
           <SelectField label="Payment method">
             <option>Card</option>
             <option>Cash</option>
@@ -3796,157 +3301,147 @@ export function ManageUsers() {
 }
 
 export function MyAppointments() {
-  const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState<"upcoming" | "past" | "requests">(
-    "upcoming",
-  )
-  
+  const list = useAppointments()
+  const now = useNow()
+  const [activeTab, setActiveTab] = useState<"upcoming" | "past" | "requests">("upcoming")
   if (!portalPatient) {
     return <NoPatientSelected purpose="my appointments" />
   }
+  const mine = forPatient(list, portalPatient)
+  const up = upcoming(mine)
+  const requestsMine = mine.filter((a) => a.status === "Requested").sort((a, b) => a.date.localeCompare(b.date))
+  const past = mine
+    .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || (isLive(a) && !up.includes(a)))
+    .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)))
+  const shown = activeTab === "upcoming" ? up : activeTab === "past" ? past : requestsMine
+  const next = up[0]
   return (
     <>
       <PageTitle
         title="My appointments"
-        subtitle={`Your appointments · Thursday, 08 October 2026`}
+        subtitle={`Your appointments · ${longDate(now)}`}
         action={
           <Link to="/my/request-appointment" className="btn btn-primary">
-              <CalendarDays size={16} /> Request appointment</Link>
+            <CalendarDays size={16} /> Request appointment
+          </Link>
         }
       />
-      <PatientHeader
-        patient={portalPatient}
-        allergy={false}
-        portal
-        active="My appointments"
-      />
+      <PatientHeader patient={portalPatient} allergy={false} portal active="My appointments" />
       <div className="tabs sub-tabs">
-        <button
-          type="button"
-          className={activeTab === "upcoming" ? "active" : ""}
-          onClick={() => setActiveTab("upcoming")}
-        >
-          Upcoming (2)
-        </button>
-        <button
-          type="button"
-          className={activeTab === "past" ? "active" : ""}
-          onClick={() => setActiveTab("past")}
-        >
-          Past visits (1)
-        </button>
-        <button
-          type="button"
-          className={activeTab === "requests" ? "active" : ""}
-          onClick={() => setActiveTab("requests")}
-        >
-          Requests (0)
-        </button>
+        {([
+          ["upcoming", `Upcoming (${up.length})`],
+          ["past", `Past visits (${past.length})`],
+          ["requests", `Requests (${requestsMine.length})`],
+        ] as const).map(([key, label]) => (
+          <button type="button" key={key} className={activeTab === key ? "active" : ""} onClick={() => setActiveTab(key)}>
+            {label}
+          </button>
+        ))}
       </div>
       <div className="content-grid wide-left">
         <Card>
-          {activeTab === "upcoming" && (
-            <>
-              <SectionHead title="Upcoming appointments" />
-              <PortalAppointment
-                date="Today · Thu 08 Oct 2026"
-                time="09:30–10:15"
-                name="Composite restoration · tooth 16"
-                onView={() => navigate("/my/appointments")}
-              />
-              <PortalAppointment
-                date="Thu 22 Oct 2026"
-                time="09:30–10:00"
-                name="Endodontic review · tooth 36"
-                onView={() => navigate("/my/appointments")}
-              />
-            </>
-          )}
-          {activeTab === "past" && (
-            <>
-              <SectionHead title="Past visits" />
-              <PortalAppointment
-                date="24 Sep 2026 · Dr Mohamed Tareq"
-                time=""
-                name="Dental examination & treatment planning"
-                past
-                onView={() => navigate("/my/treatment-plan")}
-              />
-            </>
-          )}
-          {activeTab === "requests" && (
-            <Notice tone="info">
-              You have no pending appointment requests.
-            </Notice>
+          <SectionHead title={activeTab === "upcoming" ? "Upcoming appointments" : activeTab === "past" ? "Past visits" : "Your requests"} />
+          {shown.length === 0 ? (
+            <div className="schedule-empty">
+              <CalendarDays size={34} />
+              <strong>
+                {activeTab === "upcoming" ? "No upcoming appointments" : activeTab === "past" ? "No past visits yet" : "No requests"}
+              </strong>
+              <p>
+                {activeTab === "requests"
+                  ? "Requests you send to the practice show here until reception confirms them."
+                  : "When the practice books you in, it will appear here."}
+              </p>
+              <Link className="btn btn-secondary" to="/my/request-appointment">
+                Request an appointment
+              </Link>
+            </div>
+          ) : (
+            <ul className="agenda">
+              {shown.map((a) => (
+                <li className={`agenda-row ${a.status.toLowerCase()}`} key={a.id}>
+                  <div className="agenda-time">
+                    <strong>{a.time}</strong>
+                    <small>{dayLabel(a.date)}</small>
+                  </div>
+                  <div className="agenda-body">
+                    <strong>{a.reason}</strong>
+                    <small>
+                      {a.clinician}
+                      {a.location ? ` · ${a.location}` : ""}
+                    </small>
+                  </div>
+                  <Badge
+                    tone={a.status === "Confirmed" ? "green" : a.status === "Requested" ? "amber" : a.status === "Scheduled" ? "blue" : a.status === "Completed" ? "gray" : "red"}
+                  >
+                    {a.status === "Requested" ? "Awaiting confirmation" : a.status}
+                  </Badge>
+                  {(a.status === "Requested" || isLive(a)) && (
+                    <div className="agenda-actions">
+                      <Button variant="ghost" onClick={() => updateAppointment(a.id, { status: "Cancelled" })}>
+                        {a.status === "Requested" ? "Withdraw" : "Cancel"}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </Card>
         <Card>
-          <SectionHead title="Today's appointment" />
-          <Badge tone="green">Confirmed booking</Badge>
-          <Info label="Appointment" value="Thu 08 Oct · 09:30–10:15" />
-          <Info
-            label="Treatment"
-            value="Composite restoration · upper right molar (16)"
-          />
-          <Info
-            label="Clinician / location"
-            value="Dr Mohamed Tareq · Surgery 1"
-          />
-          <Notice tone="info">
-            Please arrive 10 minutes early and bring your inhaler. Tell the team
-            about any changes to your health.
-          </Notice>
+          <SectionHead title="Next appointment" />
+          {next ? (
+            <>
+              <Badge tone={next.status === "Confirmed" ? "green" : "blue"}>{next.status}</Badge>
+              <Info label="When" value={`${dayLabel(next.date)} · ${next.time}–${endTime(next)}`} />
+              <Info label="Treatment" value={next.reason} />
+              <Info label="Clinician" value={`${next.clinician}${next.location ? ` · ${next.location}` : ""}`} />
+              <Notice tone="info">Please arrive 10 minutes early. If you need to change this visit, contact reception.</Notice>
+            </>
+          ) : (
+            <Notice tone="info">You have nothing booked. Send a request and reception will confirm a time.</Notice>
+          )}
           <h3>Need to change your visit?</h3>
-          <p className="body-copy">
-            Contact reception to reschedule or cancel a confirmed appointment.
-          </p>
-          <Button variant="secondary" className="wide">
-            Contact reception
-          </Button>
+          <small className="body-copy">Contact reception to reschedule a confirmed appointment, or withdraw a request here.</small>
         </Card>
       </div>
     </>
   )
 }
-function PortalAppointment({
-  date,
-  time,
-  name,
-  past = false,
-  onView,
-}: {
-  date: string
-  time: string
-  name: string
-  past?: boolean
-  onView: () => void
-}) {
-  return (
-    <div className="portal-appt">
-      <div>
-        <small>{date}</small>
-        <strong>{time}</strong>
-        <b>{name}</b>
-        <span>
-          {past ? "Appointment completed" : "Dr Mohamed Tareq · Surgery 1"}
-        </span>
-        <button type="button" className="text-link" onClick={onView}>
-          {past ? "View my treatment plan" : "View appointment details"} →
-        </button>
-      </div>
-      <Badge tone={past ? "gray" : "green"}>
-        {past ? "Completed" : "Confirmed"}
-      </Badge>
-    </div>
-  )
-}
 
 export function RequestAppointment() {
-  const [submitted, setSubmitted] = useState(false)
-  const [selectedTime, setSelectedTime] = useState("09:00")
   const navigate = useNavigate()
+  const clinicians = clinicianNames()
+  const [form, setForm] = useState({
+    reason: REASONS[0],
+    clinician: clinicians[0],
+    date: addDays(todayISO(), 1),
+    time: "09:00",
+    notes: "",
+    agreed: false,
+  })
+  const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState("")
   if (!portalPatient) {
     return <NoPatientSelected purpose="request appointment" />
+  }
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
+  function submit() {
+    setError("")
+    if (!form.agreed) return setError("Please confirm you understand this is a request, not a confirmed booking.")
+    if (form.date < todayISO()) return setError("Choose a date from today onwards.")
+    addAppointment({
+      patientSlug: portalPatient!.slug,
+      patientName: portalPatient!.name,
+      clinician: form.clinician,
+      date: form.date,
+      time: form.time,
+      reason: form.reason,
+      notes: form.notes.trim() || undefined,
+      status: "Requested",
+      source: "patient",
+    })
+    setSubmitted(true)
   }
   return (
     <>
@@ -3955,119 +3450,68 @@ export function RequestAppointment() {
         subtitle="My appointments / New request · Reception will confirm your booking"
         action={<Badge tone="amber">Request · not a booking</Badge>}
       />
-      <PatientHeader
-        patient={portalPatient}
-        allergy={false}
-        portal
-        active="Request appointment"
-      />
+      <PatientHeader patient={portalPatient} allergy={false} portal active="Request appointment" />
       <div className="content-grid wide-left">
         <Card>
           <SectionHead title="Your appointment preferences" />
           {submitted ? (
-            <Notice tone="success">
-              Request submitted. Reception will contact you to confirm a time.
-            </Notice>
+            <Notice tone="success">Request submitted. Reception will contact you to confirm a time.</Notice>
           ) : (
-            <Notice tone="warning">
-              Sending a request does not reserve a time. Wait for confirmation
-              before attending.
-            </Notice>
+            <Notice tone="warning">Sending a request does not reserve a time. Wait for confirmation before attending.</Notice>
           )}
-          <SelectField label="Reason for visit *">
-            <option>
-              Scale & oral hygiene + restoration polish · TP-2026-084
-            </option>
+          {error && <Notice tone="danger">{error}</Notice>}
+          <SelectField label="Reason for visit *" value={form.reason} onChange={(e) => set("reason", e.target.value)} disabled={submitted}>
+            {REASONS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
           </SelectField>
           <div className="form-grid">
-            <SelectField label="Preferred clinician">
-              <option>Dr Mohamed Tareq · Dentist</option>
+            <SelectField label="Preferred clinician" value={form.clinician} onChange={(e) => set("clinician", e.target.value)} disabled={submitted}>
+              {clinicians.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
             </SelectField>
-            <SelectField label="Preferred date *">
-              <option>Thursday 15 Oct 2026</option>
-            </SelectField>
-            <SelectField label="Preferred time *">
-              <option>09:00 · Morning</option>
-            </SelectField>
-            <SelectField label="Alternative preference">
-              <option>Any morning · 15–16 Oct</option>
+            <Field label="Preferred date *" type="date" min={todayISO()} value={form.date} onChange={(e) => set("date", e.target.value)} disabled={submitted} />
+            <SelectField label="Preferred time *" value={form.time} onChange={(e) => set("time", e.target.value)} disabled={submitted}>
+              {["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"].map((t) => (
+                <option key={t} value={t}>
+                  {t} · {Number(t.slice(0, 2)) < 12 ? "Morning" : Number(t.slice(0, 2)) < 15 ? "Midday" : "Afternoon"}
+                </option>
+              ))}
             </SelectField>
           </div>
           <label className="field">
-            <span>Indicative times · not reserved</span>
-            <div className="time-options">
-              {[
-                ["09:00", "selected"],
-                ["10:30", ""],
-                ["11:15", ""],
-              ].map(([slot]) => (
-                <button
-                  key={slot}
-                  type="button"
-                  className={selectedTime === slot ? "active" : ""}
-                  onClick={() => setSelectedTime(slot)}
-                >
-                  {selectedTime === slot ? `${slot} selected` : slot}
-                </button>
-              ))}
-              <button disabled>14:00 unavailable</button>
-            </div>
-          </label>
-          <label className="check">
-            <input type="checkbox" defaultChecked /> I can see another suitable
-            clinician if my preference is unavailable
-          </label>
-          <label className="field">
             <span>Anything we should know?</span>
-            <textarea defaultValue="I would prefer a morning visit for the planned hygiene and polish. Please email to confirm." />
+            <textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} disabled={submitted} placeholder="Preferred times, symptoms, or anything else that helps us plan." />
           </label>
           <label className="check">
-            <input type="checkbox" defaultChecked /> I understand this is a
-            request, not a confirmed appointment *
+            <input type="checkbox" checked={form.agreed} onChange={(e) => set("agreed", e.target.checked)} disabled={submitted} /> I understand this is a request, not a confirmed appointment *
           </label>
           <div className="form-actions">
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/my/appointments")}
-            >
-              Cancel
+            <Button variant="ghost" onClick={() => navigate("/my/appointments")}>
+              {submitted ? "Back to my appointments" : "Cancel"}
             </Button>
-            <Button onClick={() => setSubmitted(true)}>
-              <Check size={16} /> Submit request
-            </Button>
+            {!submitted && (
+              <Button onClick={submit}>
+                <Check size={16} /> Submit request
+              </Button>
+            )}
           </div>
         </Card>
         <Card>
           <SectionHead title="Request summary" />
-          <Info
-            label="Requested for"
-            value={`${portalPatient.name} · ${portalPatient.id}`}
-          />
-          <Info label="Reason" value="Planned hygiene and restoration polish" />
-          <Info
-            label="First preference"
-            value={`15 Oct 2026 · ${selectedTime} BST`}
-          />
-          <Info label="Preferred clinician" value="Dr Mohamed Tareq" />
-          <Info
-            label="Location"
-            value="Room assigned on confirmation"
-          />
-          <Badge tone={submitted ? "green" : "amber"}>
-            {submitted ? "Submitted" : "Not submitted yet"}
-          </Badge>
+          <Info label="Requested for" value={`${portalPatient.name} · ${portalPatient.id}`} />
+          <Info label="Reason" value={form.reason} />
+          <Info label="First preference" value={`${dayLabel(form.date)} ${form.date} · ${form.time}`} />
+          <Info label="Preferred clinician" value={form.clinician} />
+          <Badge tone={submitted ? "green" : "amber"}>{submitted ? "Submitted" : "Not submitted yet"}</Badge>
           <h3>What happens next?</h3>
           <ol className="steps">
             <li>Reception reviews your request and preferences.</li>
-            <li>
-              The team checks the clinician, room and required visit length.
-            </li>
+            <li>The team checks the clinician, room and required visit length.</li>
             <li>A confirmed time is sent to {portalPatient.email}.</li>
           </ol>
-          <Notice tone="info">
-            For urgent pain, swelling or an emergency, contact the practice
-            directly rather than waiting for a request.
-          </Notice>
+          <Notice tone="info">For urgent pain, swelling or an emergency, contact the practice directly rather than waiting for a request.</Notice>
         </Card>
       </div>
     </>
@@ -4083,11 +3527,11 @@ export function MyTreatmentPlan() {
       "my-treatment-plan-TP-2026-084.txt",
       [
         "My treatment plan: TP-2026-084",
-        "Composite restoration tooth 16 - £180.00",
-        "Restoration polish tooth 26 - £40.00",
-        "Scale and oral hygiene instruction - £90.00",
-        "Endodontic review tooth 36 - £60.00",
-        "Total estimate: £370.00",
+        `Composite restoration tooth 16 - ${money(180.00)}`,
+        `Restoration polish tooth 26 - ${money(40.00)}`,
+        `Scale and oral hygiene instruction - ${money(90.00)}`,
+        `Endodontic review tooth 36 - ${money(60.00)}`,
+        `Total estimate: ${money(370.00)}`,
       ].join("\n"),
     )
   }
@@ -4129,10 +3573,10 @@ export function MyTreatmentPlan() {
         </Card>
         <Card>
           <SectionHead title="Costs & next steps" />
-          <Info label="Total estimated cost" value="£370.00" />
+          <Info label="Total estimated cost" value={money(370.00)} />
           <div className="detail-grid">
-            <Info label="Paid to date" value="£0.00" />
-            <Info label="Estimated balance" value="£370.00" />
+            <Info label="Paid to date" value={money(0.00)} />
+            <Info label="Estimated balance" value={money(370.00)} />
           </div>
           <h3>Next appointment · today</h3>
           <strong>Composite restoration · tooth 16</strong>
@@ -4925,7 +4369,7 @@ export function RegisterAccount() {
         >
           <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
           <span className="practice">
-            <Building2 size={14} /> Dental Practice
+            <Building2 size={14} /> {usePractice().name}
           </span>
           <h2>Create account</h2>
           <p>

@@ -1,3 +1,4 @@
+import { shortDate } from "./clock"
 /** Patient register for the whole app. One record is fully populated so the
  *  clinical features have something to show; every other row is genuinely
  *  empty, so the app never claims findings it does not have. */
@@ -45,9 +46,8 @@ const MONTHS = [
   "Dec",
 ]
 
-/** App "today" is fixed at the demo date so ages never drift against the
- *  appointment strip that was authored around it. */
-export const TODAY = new Date(2026, 9, 8)
+/** Ages and "registered on" dates use the real current date. */
+export const TODAY = new Date()
 
 function parseDob(value: string) {
   const [day, month, year] = value.split(" ")
@@ -85,7 +85,7 @@ function build(seed: Seed): Patient {
     initials: initialsOf(seed.name),
     age: ageAt(seed.dob),
     populated: false,
-    registeredOn: seed.lastVisit === "Not recorded" ? "08 Oct 2026" : seed.lastVisit,
+    registeredOn: seed.lastVisit === "Not recorded" ? shortDate(TODAY) : seed.lastVisit,
     registeredBy: "Fady Morkos",
     ...seed,
   }
@@ -102,10 +102,10 @@ const basePatients: Patient[] = [
     lastVisit: "24 Sep 2026",
     nextAppointment: "Today, 09:30 · Restoration",
     status: "Active",
-    address: "18 Willow Close, Ridgeway, RG3 2LP",
+    address: "18 Road 9, Maadi, Cairo",
     email: "ahmed.ali@example.com",
-    phone: "07700 900284",
-    nhsNumber: "943 476 5919",
+    phone: "+20 100 555 0284",
+    nhsNumber: "29202141234567",
     registeredOn: "12 Jan 2019",
     registeredBy: "Fady Morkos",
     allergies: [
@@ -125,10 +125,10 @@ const basePatients: Patient[] = [
     lastVisit: "18 Aug 2026",
     nextAppointment: "None booked",
     status: "Active",
-    address: "7 Bridge Street, Ridgeway, RG3 1QT",
+    address: "7 Mohandessin Street, Giza",
     email: "liam.turner@example.com",
-    phone: "07700 900118",
-    nhsNumber: "921 004 3382",
+    phone: "+20 100 555 0118",
+    nhsNumber: "28706021234568",
     allergies: [],
   }),
   build({
@@ -140,10 +140,10 @@ const basePatients: Patient[] = [
     lastVisit: "03 Jul 2026",
     nextAppointment: "None booked",
     status: "Active",
-    address: "42 Harbour Road, Ridgeway, RG3 4WD",
+    address: "42 Corniche Road, Alexandria",
     email: "isla.hughes@example.com",
-    phone: "07700 900230",
-    nhsNumber: "988 271 5540",
+    phone: "+20 100 555 0230",
+    nhsNumber: "29511051234569",
     allergies: [],
   }),
 ]
@@ -185,7 +185,7 @@ export async function refreshPatients() {
       email: row.email ?? "",
       phone: row.phone ?? "",
       nhsNumber: row.nhs_number ?? "Not recorded",
-      registeredOn: row.registered_on ?? "08 Oct 2026",
+      registeredOn: row.registered_on ?? shortDate(TODAY),
       registeredBy: row.registered_by ?? "Fady Morkos",
       allergies: row.allergies ?? [],
       populated: row.populated ?? false,

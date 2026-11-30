@@ -36,6 +36,14 @@ function AdminOnly({
   return <>{children}</>
 }
 
+type PortalName = "PatientOverview" | "DentalChart" | "ClinicalNotes" | "Imaging"
+const portalPage = (name: PortalName) => ({
+  lazy: async () => {
+    const Page = (await import("../pages"))[name] as ComponentType<{ portal?: boolean }>
+    return { Component: () => <Page portal /> }
+  },
+})
+
 const adminPage = (name: PageName) => ({
   lazy: async () => {
     const m = await import("../pages")
@@ -90,9 +98,15 @@ export const router = createBrowserRouter([
       { path: "admin/roles", ...adminPage("AccessRoles") },
       { path: "admin/audit", ...adminPage("AuditLog") },
       { path: "admin/settings", ...adminPage("AdministratorSettings") },
+      { path: "settings", ...page("Settings") },
+      { path: "my/profile", ...portalPage("PatientOverview") },
+      { path: "my/chart", ...portalPage("DentalChart") },
+      { path: "my/notes", ...portalPage("ClinicalNotes") },
+      { path: "my/imaging", ...portalPage("Imaging") },
       { path: "my/appointments", ...page("MyAppointments") },
       { path: "my/treatment-plan", ...page("MyTreatmentPlan") },
-      { path: "request-appointment", ...page("RequestAppointment") },
+      { path: "my/request-appointment", ...page("RequestAppointment") },
+      { path: "request-appointment", element: <Navigate to="/my/request-appointment" replace /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

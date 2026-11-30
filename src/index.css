@@ -1449,3 +1449,65 @@ html[data-theme="dark"] .mini-avatar.a3, html[data-theme="dark"] .mini-avatar.a4
 }
 .mobile-brand { font-family: var(--font-display); font-weight: 500 !important; font-size: 24px !important; letter-spacing: -.01em; align-items: center; gap: 10px }
 @media (max-width: 900px) { .mobile-brand { display: flex !important } }
+
+/* ── Agenda (appointments, requests, portal) ── */
+.agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.agenda-row {
+  display: grid; grid-template-columns: 68px minmax(0, 1fr) auto;
+  grid-template-areas: "time body badge" ". actions actions";
+  align-items: center; gap: 8px 14px; padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel);
+}
+.agenda-row:hover { border-color: var(--border-strong) }
+.agenda-time { grid-area: time; display: grid; gap: 2px }
+.agenda-time strong { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink) }
+.agenda-time small { font-size: 12px; color: var(--muted) }
+.agenda-body { grid-area: body; display: grid; gap: 2px; min-width: 0 }
+.agenda-body strong { font-size: 14.5px; color: var(--ink) }
+.agenda-body strong a:hover { color: var(--blue) }
+.agenda-body small { font-size: 12.5px; color: var(--muted) }
+.agenda-notes { font-style: italic }
+.agenda-row > .badge { grid-area: badge; justify-self: end }
+.agenda-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 6px }
+.agenda-actions .btn { min-height: 32px; padding: 0 12px; font-size: 12.5px }
+.agenda-row.completed { background: var(--surface) }
+.agenda-row.cancelled, .agenda-row.declined { background: var(--surface); opacity: .75 }
+.agenda-row.cancelled .agenda-body strong, .agenda-row.declined .agenda-body strong { text-decoration: line-through; color: var(--muted) }
+.agenda-row.requested { border-left: 3px solid var(--amber) }
+.agenda.compact .agenda-row { grid-template-columns: 58px minmax(0, 1fr); grid-template-areas: "time body" "badge badge" ". actions"; padding: 12px }
+.agenda.compact .agenda-row > .badge { justify-self: start }
+.agenda-tabs { margin: 0 0 16px !important; height: auto !important }
+.tab-count {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 7px; padding: 0 6px;
+  border-radius: 999px; background: var(--tint-blue); color: var(--blue-ink); font-size: 11px; font-weight: 600;
+}
+.icon-btn {
+  display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.icon-btn:hover { background: var(--raise); color: var(--ink) }
+.schedule-preview-appt.done { opacity: .6 }
+
+/* ── Settings ── */
+.hours-list { display: grid }
+.hours-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border-soft) }
+.hours-row:first-child { border-top: 0 }
+.hours-row .check { min-width: 150px }
+.hours-times { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px }
+.hours-times select { min-height: 38px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--panel); color: var(--ink); font: inherit }
+.hours-closed { color: var(--faint); font-size: 13px }
+.chip-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px }
+.chip-list li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border: 1px solid var(--tint-line); border-radius: 999px; background: var(--tint-blue); color: var(--blue-ink); font-size: 13px; font-weight: 500 }
+.chip-list button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer }
+.chip-list button:hover { background: rgba(0,0,0,.08) }
+.chip-add { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px }
+
+.agenda-tabs button { display: inline-flex; align-items: center; white-space: nowrap }
+.book-card .form-grid { grid-template-columns: 1fr }
+.appts-layout { align-items: start }
+@media (max-width: 1100px) { .appts-layout { grid-template-columns: 1fr } }
+
+.schedule-preview-list { grid-template-columns: 1fr !important }
+.book-card .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.book-card .form-grid > :nth-child(1), .book-card .form-grid > :nth-child(2), .book-card .form-grid > :nth-child(5) { grid-column: 1 / -1 }
+ol.steps { margin: 6px 0 14px; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5 }
