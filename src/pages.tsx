@@ -69,7 +69,7 @@ import {
   useAppointments,
 } from "./app/appointments"
 import { money, usePractice } from "./app/practice"
-import { createInvoice, invoiceBalance, invoicePaid, recordPayment, refreshBilling, useBilling } from "./app/billing"
+import { createInvoice, invoiceBalance, invoicePaid, recordPayment, refreshBilling, updateInvoiceStatus, useBilling } from "./app/billing"
 import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
 import xrayRight from "./assets/images/xray-right-bitewing.webp"
 import xrayLeft from "./assets/images/xray-left-bitewing.webp"
@@ -2494,7 +2494,7 @@ export function BillingPage() {
     </div>
     <Card>
       <SectionHead title="Invoice register" action={`${patientInvoices.length} records`} />
-      {patientInvoices.length===0 ? <Notice tone="info">No invoices yet. Create the first invoice above.</Notice> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice</th><th>Patient</th><th>Issued</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{patientInvoices.map(i=><tr key={i.id}><td><strong>{i.number}</strong></td><td>{i.patientName}</td><td>{i.issuedAt}</td><td>{fmt(i.total)}</td><td>{fmt(invoicePaid(i.id))}</td><td>{fmt(invoiceBalance(i.id))}</td><td><Badge tone={i.status==="Paid"?"green":i.status==="Void"?"gray":i.status==="Partially paid"?"blue":"amber"}>{i.status}</Badge></td><td><Button size="sm" variant="secondary" onClick={()=>setSelectedInvoice(i.id)}>Select</Button></td></tr>)}</tbody></table></div>}
+      {patientInvoices.length===0 ? <Notice tone="info">No invoices yet. Create the first invoice above.</Notice> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice</th><th>Patient</th><th>Issued</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{patientInvoices.map(i=><tr key={i.id}><td><strong>{i.number}</strong></td><td>{i.patientName}</td><td>{i.issuedAt}</td><td>{fmt(i.total)}</td><td>{fmt(invoicePaid(i.id))}</td><td>{fmt(invoiceBalance(i))}</td><td><Badge tone={i.status==="Paid"?"green":i.status==="Void"?"gray":i.status==="Partially paid"?"blue":"amber"}>{i.status}</Badge></td><td><Button size="sm" variant="secondary" onClick={()=>setSelectedInvoice(i.id)}>Select</Button></td></tr>)}</tbody></table></div>}
     </Card>
     <Card>
       <SectionHead title="Recent payments" action={`${payments.length} entries`} />
