@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { BrandMark } from "./BrandLogo"
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router"
+import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import {
   CalendarDays,
   ChartNoAxesCombined,
@@ -476,11 +476,12 @@ export function AppShell() {
           {nav[role].map((item) => {
             const Icon = icons[item.icon]
             return (
-              <NavLink
+              <Link
                 key={item.label}
                 to={item.to}
                 title={sidebarCollapsed ? item.label : undefined}
                 className={isNavActive(item.to, item.label, location.pathname) ? "active" : ""}
+                aria-current={isNavActive(item.to, item.label, location.pathname) ? "page" : undefined}
                 onClick={() => setMobileNavOpen(false)}
               >
                 <Icon size={18} />
@@ -492,7 +493,7 @@ export function AppShell() {
                       (item.to === "/patients" ? patients.length : undefined)}
                   </small>
                 )}
-              </NavLink>
+              </Link>
             )
           })}
         </nav>

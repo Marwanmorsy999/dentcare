@@ -1420,3 +1420,32 @@ html[data-theme="dark"] .stat-icon.amber {
 .brand strong, .brand.large strong { font-family: var(--font-display); font-weight: 500; font-size: 22px; letter-spacing: -.01em }
 .brand { color: #f6f1e7 }
 .sidebar nav .nav-label, .sidebar .nav-section { color: #789b97 }
+
+
+/* ── Dental chart: give the odontogram the full card width ──
+   Beside a 320px side panel the library's own two-column layout was squeezed
+   to ~300px and clipped the chart to ten teeth. */
+.chart-layout { grid-template-columns: minmax(0, 1fr) }
+.tooth-panel { position: static }
+.odon-scope #btnGithubLink,
+.odon-scope .topbar button[aria-label="Dark mode"] { display: none }
+.odon-scope select {
+  background-color: var(--tint-blue); border-color: var(--tint-line); color: var(--ink);
+}
+
+/* Shared avatar base (restored) */
+.avatar, .mini-avatar, .dropdown-item b {
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--ava-from); color: var(--ava-ink);
+  flex-shrink: 0; line-height: 1; letter-spacing: .02em;
+  text-transform: uppercase; font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--ava-line);
+}
+/* Rainbow patient tints become the one brand tint; semantic colours stay in chips */
+.mini-avatar.a0, .mini-avatar.a1, .mini-avatar.a2, .mini-avatar.a3, .mini-avatar.a4, .mini-avatar.a5,
+html[data-theme="dark"] .mini-avatar.a0, html[data-theme="dark"] .mini-avatar.a1, html[data-theme="dark"] .mini-avatar.a2,
+html[data-theme="dark"] .mini-avatar.a3, html[data-theme="dark"] .mini-avatar.a4, html[data-theme="dark"] .mini-avatar.a5 {
+  background: var(--ava-from); color: var(--ava-ink); box-shadow: inset 0 0 0 1px var(--ava-line);
+}
+.mobile-brand { font-family: var(--font-display); font-weight: 500 !important; font-size: 24px !important; letter-spacing: -.01em; align-items: center; gap: 10px }
+@media (max-width: 900px) { .mobile-brand { display: flex !important } }

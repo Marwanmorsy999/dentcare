@@ -421,7 +421,7 @@ export function Login() {
             logIn()
           }}
         >
-          <span className="mobile-brand">DentCare</span>
+          <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
           <span className="practice">
             <Building2 size={14} /> Dental Practice
           </span>
@@ -1147,29 +1147,29 @@ type ShellProps = ComponentProps<typeof OdontogramShell>
 const chartThemes: Record<"light" | "dark", ShellProps["themeConfig"]> = {
   light: {
     colors: {
-      background: "#f7fafd",
+      background: "#faf9f6",
       panel: "#ffffff",
-      card: "#f2f5f8",
-      text: "#22384b",
-      muted: "#6b7d8f",
-      line: "#dfe6ed",
+      card: "#f6f5f1",
+      text: "#14201f",
+      muted: "#58645f",
+      line: "#e4e0d7",
       accent: "var(--blue)",
-      accent2: "#238965",
+      accent2: "#b89558",
     },
-    tooth: { body: "#f0f5fa", dentin: "#f7e6c4", outline: "#8ba1b3" },
+    tooth: { body: "#f3f1ec", dentin: "#f4e6c8", outline: "#9a9a8f" },
   },
   dark: {
     colors: {
-      background: "#16222f",
-      panel: "#172432",
-      card: "#1d2c3b",
-      text: "#e2ecf5",
-      muted: "#8ba0b3",
-      line: "#263746",
+      background: "#0d1a1c",
+      panel: "#112023",
+      card: "#152729",
+      text: "#eef3f1",
+      muted: "#9aaaa6",
+      line: "#223a3d",
       accent: "var(--blue)",
-      accent2: "#35b184",
+      accent2: "#c9a96a",
     },
-    tooth: { body: "#22323f", dentin: "#5a4826", outline: "#7e93a6" },
+    tooth: { body: "#1c3033", dentin: "#5a4826", outline: "#7f9a96" },
   },
 }
 
@@ -1326,7 +1326,7 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
               darkMode={isDark}
               enableNotes={!portal}
               toothInfo={false}
-              selectionColor={isDark ? "#7cc0ff" : "var(--blue)"}
+              selectionColor={isDark ? "#8fd0ca" : "var(--blue)"}
               themeConfig={chartThemes[isDark ? "dark" : "light"]}
             />
           </div>
@@ -4923,7 +4923,7 @@ export function RegisterAccount() {
             submit()
           }}
         >
-          <span className="mobile-brand">DentCare</span>
+          <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
           <span className="practice">
             <Building2 size={14} /> Dental Practice
           </span>
