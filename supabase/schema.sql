@@ -183,8 +183,19 @@ create table if not exists public.invoices (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.payments (
+  id text primary key,
+  invoice_id text references public.invoices (id) on delete cascade,
+  patient_slug text not null references public.patients (slug) on delete cascade,
+  amount numeric not null,
+  method text not null,
+  reference text,
+  recorded_at timestamptz not null default now()
+);
+
 alter table public.treatment_plans enable row level security;
 alter table public.invoices enable row level security;
+alter table public.payments enable row level security;
 
 create policy "Authenticated read treatment_plans"
   on public.treatment_plans for select to authenticated using (true);
@@ -195,6 +206,11 @@ create policy "Authenticated read invoices"
   on public.invoices for select to authenticated using (true);
 create policy "Authenticated write invoices"
   on public.invoices for all to authenticated using (true) with check (true);
+
+create policy "Authenticated read payments"
+  on public.payments for select to authenticated using (true);
+create policy "Authenticated write payments"
+  on public.payments for all to authenticated using (true) with check (true);
 
 -- Helpful updated_at trigger:
 
