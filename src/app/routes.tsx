@@ -93,7 +93,7 @@ export const router = createBrowserRouter([
       { path: "billing", ...page("BillingPage") },
       { path: "imaging", ...page("Imaging") },
       { path: "prescriptions", ...page("Prescriptions") },
-      { path: "reports", lazy: async () => { const { SimplePage } = await import("../pages"); return { Component: () => <SimplePage title="Reports" /> } } },
+      { path: "reports", ...page("ReportsPage") },
       { path: "admin/users", ...adminPage("ManageUsers") },
       { path: "admin/roles", ...adminPage("AccessRoles") },
       { path: "admin/audit", ...adminPage("AuditLog") },
