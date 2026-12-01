@@ -15,7 +15,7 @@
 --   20261201010223_revoke_public_schema_usage.sql
 --   20261201010255_split_write_policies.sql
 --   20261201010843_record_metadata_audit.sql
---   20261201011953_patient_plan_visibility_and_invoice_void_lock.sql
+--   20261201012003_patient_plan_visibility_and_invoice_void_lock.sql
 --
 -- For a new project, apply all files in filename order with Supabase CLI:
 --   supabase db push
