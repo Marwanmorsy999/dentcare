@@ -2829,19 +2829,10 @@ export function ManageUsers() {
             value={`${draft.role} permissions · ${roleAccess[draft.role] ?? "No access"}`}
           />
           <Info label="Last active" value={draft.lastActive} />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={draft.secureSignIn}
-              onChange={(event) =>
-                setDraft((current) => ({
-                  ...current,
-                  secureSignIn: event.target.checked,
-                }))
-              }
-            />{" "}
-            Require secure sign-in verification
-          </label>
+          <Notice tone="info">
+            Sign-in is handled by Supabase Auth. Multi-factor authentication is not configured,
+            and this account screen does not enable or enforce MFA.
+          </Notice>
           <Notice tone="warning">
             Disabling this account prevents sign-in. It does not delete past
             activity.
@@ -3205,7 +3196,34 @@ const roleDescriptions: Record<AdminUser["role"], string> = {
 
 export function AccessRoles() {
   const [selectedRole, setSelectedRole] = useState<AdminUser["role"]>("Dentist")
-  const users = loadAdminUsers()
+  const [users, setUsers] = useState<AdminUser[]>(() => isSupabaseConfigured ? [] : loadAdminUsers())
+  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [loadError, setLoadError] = useState("")
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let cancelled = false
+    supabase.from("admin_users").select("*").order("name", { ascending: true })
+      .then(({ data }: { data: any }) => {
+        if (cancelled) return
+        if (!Array.isArray(data)) throw new Error("Could not load role assignments.")
+        setUsers(data.map((row: any) => ({
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+          access: row.access,
+          status: row.status,
+          secureSignIn: false,
+          lastActive: row.last_active ?? "Not signed in yet",
+        })))
+      })
+      .catch((error) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Could not load role assignments.")
+      })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [])
 
   return (
     <>
@@ -3214,9 +3232,12 @@ export function AccessRoles() {
         subtitle="Administration / Access · Review role-based permissions"
         action={
           <Link to="/admin/settings" className="btn btn-secondary">
-              <ShieldCheck size={16} /> Security settings</Link>
+            <ShieldCheck size={16} /> Administrator preferences
+          </Link>
         }
       />
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {loading && <Notice tone="info">Loading role assignments…</Notice>}
       <div className="admin-summary-grid">
         <Card>
           <small>Defined roles</small>
@@ -3229,11 +3250,9 @@ export function AccessRoles() {
           <span>Across staff and patient access</span>
         </Card>
         <Card>
-          <small>Secure sign-in</small>
-          <strong>
-            {users.filter((user) => user.secureSignIn).length}/{users.length}
-          </strong>
-          <span>Accounts with verification required</span>
+          <small>MFA enforcement</small>
+          <strong>Not configured</strong>
+          <span>Supabase Auth password sign-in is active; multi-factor enforcement is not enabled</span>
         </Card>
       </div>
       <div className="content-grid wide-left">
@@ -3259,6 +3278,7 @@ export function AccessRoles() {
               )
             })}
           </div>
+          {users.length === 0 && !loading && <Notice tone="info">No user accounts have been created yet.</Notice>}
         </Card>
         <Card>
           <SectionHead title={selectedRole} action={roleAccess[selectedRole]} />
@@ -3275,11 +3295,12 @@ export function AccessRoles() {
             ))}
           </ul>
           <Notice tone="info">
-            Permissions are granted by role. Change an account's role from Manage
+            Permissions are enforced by PostgreSQL RLS. Change an account's role from Manage
             users to update its access consistently.
           </Notice>
           <Link to="/admin/users" className="btn btn-secondary wide">
-              Manage user roles</Link>
+            Manage user roles
+          </Link>
         </Card>
       </div>
     </>
@@ -3445,9 +3466,9 @@ export function AdministratorSettings() {
       await saveAdminSettings(draft)
       appendAuditEvent({
         actor: "Administrator",
-        action: "Security settings updated",
+        action: "Administrator preferences updated",
         target: "Administration workspace",
-        detail: `Session timeout ${draft.sessionTimeout}; secure sign-in ${draft.requireSecureSignIn ? "required" : "optional"}.`,
+        detail: "Saved administrator preference values. Runtime enforcement and notification delivery are not configured."
       })
       setSavedSettings({ ...draft })
       setNotice(true)
@@ -3471,11 +3492,16 @@ export function AdministratorSettings() {
       />
       <div className="content-grid wide-left admin-settings">
         <Card>
-          <SectionHead title="Security policy" action={isDirty ? "Unsaved" : "Saved"} />
+          <SectionHead title="Administrator preferences" action={isDirty ? "Unsaved" : "Saved"} />
           {saveError && <Notice tone="danger">{saveError}</Notice>}
-          {notice && <Notice tone="success">Administrator settings saved.</Notice>}
+          {notice && <Notice tone="success">Administrator preferences saved.</Notice>}
+          <Notice tone="warning">
+            These values are stored as preferences only. Session timeout enforcement, MFA,
+            patient-portal disablement, and email/security alert delivery are not connected
+            to authentication or database access. Do not rely on these options as security controls.
+          </Notice>
           <SelectField
-            label="Inactive session timeout"
+            label="Inactive session timeout (preference only)"
             value={draft.sessionTimeout}
             onChange={(event) =>
               updateSetting(
