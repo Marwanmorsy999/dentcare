@@ -1186,206 +1186,134 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
   const { isDark } = useTheme()
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
+  const outlet = useOutletContext<{ role?: string }>()
+  const canEdit = !portal && (!isSupabaseConfigured || ["admin", "dentist", "hygienist"].includes(outlet?.role ?? ""))
   const [language, setLanguage] = useState<ShellProps["language"]>("en")
-  const [numbering, setNumbering] =
-    useState<ShellProps["numberingSystem"]>("FDI")
+  const [numbering, setNumbering] = useState<ShellProps["numberingSystem"]>("FDI")
   const [revision, setRevision] = useState(0)
+  const [chartReady, setChartReady] = useState(false)
+  const [chartError, setChartError] = useState("")
   const slug = patient?.slug
 
   useEffect(() => {
-    if (!patient) {
-      return
-    }
+    if (!patient) return
     let cancelled = false
-    // disablePersistence flushes the previous patient's debounced save before
-    // the engine is reseeded for the next file.
+    let saveTimer: ReturnType<typeof setTimeout> | null = null
+    let unsubscribe = () => {}
     disablePersistence()
+    setChartReady(false)
+    setChartError("")
 
     async function seed() {
-      let seedData: any = patient!.populated ? mayaSeed : emptySeed
-      if (isSupabaseConfigured && !portal) {
+      let seedData: any = !isSupabaseConfigured && patient!.populated ? mayaSeed : emptySeed
+      if (isSupabaseConfigured) {
         try {
-          const { data } = await supabase
-            .from("dental_charts")
-            .select("chart_data")
-            .eq("patient_slug", patient!.slug)
-            .single()
-          if (!cancelled && data && (data as any).chart_data) {
-            seedData = (data as any).chart_data
-          }
-        } catch {
-          /* fall back to seed */
+          const { data } = await supabase.from("dental_charts").select("chart_data")
+            .eq("patient_slug", patient!.slug).limit(1)
+          if (Array.isArray(data) && data[0]?.chart_data) seedData = data[0].chart_data
+          else seedData = emptySeed
+        } catch (error) {
+          if (!cancelled) setChartError(error instanceof Error ? error.message : "Dental chart could not be loaded.")
+          seedData = emptySeed
         }
       }
       if (cancelled) return
       importStatus(seedData)
-      // enablePersistence restores this patient's own saved case when one exists,
-      // so charting done in the demo survives a refresh. Call after mount.
-      // A patient viewing their own file gets no persistence at all: nothing they
-      // tap on the chart can be written back to the record.
-      if (!portal) {
-        enablePersistence({ key: `dentcare-chart-${patient!.slug}` })
+      if (!isSupabaseConfigured && canEdit) {
+        enablePersistence({ key: "dentcare-chart-" + patient!.slug })
       }
       setToothAnatomy("measured")
-      // Inline perio has no bounded height inside our card, so its own scroll
-      // containers never engage and the grid unrolls for thousands of px.
       setPerioViewMode("popup")
-    }
-    seed()
-
-    // Persist chart changes to Supabase (debounced) when configured.
-    let saveTimer: ReturnType<typeof setTimeout> | null = null
-    const persist = () => {
-      if (portal || !isSupabaseConfigured || !patient) return
-      if (saveTimer) clearTimeout(saveTimer)
-      saveTimer = setTimeout(() => {
-        const chart = getStatusChart()
-        supabase
-          .from("dental_charts")
-          .upsert({
+      setChartReady(true)
+      unsubscribe = onStateChange(() => {
+        setRevision((current) => current + 1)
+        if (!canEdit || !isSupabaseConfigured) return
+        if (saveTimer) clearTimeout(saveTimer)
+        saveTimer = setTimeout(() => {
+          supabase.from("dental_charts").upsert({
             patient_slug: patient!.slug,
-            chart_data: chart,
+            chart_data: getStatusChart(),
             updated_at: new Date().toISOString(),
+          }).catch((error) => {
+            setChartError(error instanceof Error ? error.message : "Dental chart could not be saved.")
           })
-          .then(() => undefined)
-          .catch(() => undefined)
-      }, 800)
+        }, 800)
+      })
     }
-
-    // Engine state lives in a module singleton, so the panel re-reads it on
-    // every notification rather than mirroring it into React state.
-    const unsubscribe = onStateChange(() => {
-      setRevision((r) => r + 1)
-      persist()
-    })
+    void seed()
     return () => {
       cancelled = true
       if (saveTimer) clearTimeout(saveTimer)
       unsubscribe()
       disablePersistence()
     }
-  }, [patient, slug, portal])
+  }, [slug, portal, canEdit])
 
-  const chart = useMemo(
-    () => ({
-      selected: getSelectedTeeth(),
-      details: getSelectedTeeth()
-        .slice(0, 4)
-        .map((toothNo) => ({ toothNo, lines: getToothStateSummary(toothNo) })),
-      summary: getOdontogramSummary(),
-    }),
-    [revision],
-  )
+  const chart = useMemo(() => ({
+    selected: getSelectedTeeth(),
+    details: getSelectedTeeth().slice(0, 4).map((toothNo) => ({
+      toothNo,
+      lines: getToothStateSummary(toothNo),
+    })),
+    summary: getOdontogramSummary(),
+  }), [revision])
 
-  if (!patient) {
-    return <NoPatientSelected purpose="dental chart" />
-  }
-
+  if (!patient) return <NoPatientSelected purpose="dental chart" />
   return (
     <>
       <PageTitle
         title={portal ? "My dental chart" : "Dental chart"}
-        subtitle={
-          portal
-            ? "My care / Adult odontogram"
-            : `Patients / ${patient.name} / Adult odontogram`
-        }
-        action={
-          portal ? undefined : (
-            <Button onClick={() => exportImage("png")}>
-              <Download size={16} /> Export image
-            </Button>
-          )
-        }
+        subtitle={portal ? "My care / Adult odontogram" : "Patients / " + patient.name + " / Adult odontogram"}
+        action={!portal && canEdit ? <Button onClick={() => exportImage("png")}><Download size={16} /> Export image</Button> : undefined}
       />
       <PatientHeader patient={patient} active="Dental chart" portal={portal} />
+      {chartError && <Notice tone="danger">{chartError}</Notice>}
+      {!chartReady && <Notice tone="info">Loading this patient's dental chart…</Notice>}
       <div className="chart-layout">
         <Card className="odontogram">
           <div className="section-head">
             <h2>Adult dentition · {numbering} notation</h2>
             <div className="chart-tools">
               <p className="chart-hint">
-                {portal
-                  ? "Click a tooth to see what was recorded on it. This chart is read-only."
-                  : "Click a tooth to chart it, double-click to add a clinical note."}
+                {portal || !canEdit ? "This chart is read-only. Contact the clinical team to correct a finding." : "Chart findings only after confirming the patient's identity."}
               </p>
             </div>
           </div>
-          {!patient.populated && (
-            <Notice tone="info">
-              Nothing is charted for {patient.name} yet. Findings you add here
-              are saved to this record only.
-            </Notice>
-          )}
-          {portal && (
-            <Notice tone="info">
-              This is your chart as {patient.clinician} recorded it. Only the
-              practice can change it — ask at your next visit if anything looks
-              wrong.
-            </Notice>
-          )}
-          <div
-            className={`odon-scope${isDark ? " dark" : ""}${portal ? " chart-portal" : ""}`}
-          >
-            <OdontogramShell
+          {portal && <Notice tone="info">This chart shows the record your clinical team has saved for your account.</Notice>}
+          {!isSupabaseConfigured && !patient.populated && <Notice tone="info">This is a blank demonstration chart. It is not a clinical record.</Notice>}
+          <div className={"odon-scope" + (isDark ? " dark" : "") + (portal ? " chart-portal" : "")}>
+            {chartReady && <OdontogramShell
               language={language}
               onLanguageChange={setLanguage}
               numberingSystem={numbering}
               onNumberingChange={setNumbering}
               darkMode={isDark}
-              enableNotes={!portal}
+              enableNotes={canEdit}
               toothInfo={false}
               selectionColor={isDark ? "#8fd0ca" : "var(--blue)"}
               themeConfig={chartThemes[isDark ? "dark" : "light"]}
-            />
+            />}
           </div>
         </Card>
         <Card className="tooth-panel">
-          <SectionHead
-            title={
-              chart.selected.length
-                ? `Teeth selected · ${chart.selected.length}`
-                : "Tooth detail"
-            }
-          />
-          {chart.details.length === 0 ? (
-            <p className="body-copy">
-              No tooth selected. Click a tooth on the chart to review its
-              findings.
-            </p>
-          ) : (
+          <SectionHead title={chart.selected.length ? "Teeth selected · " + chart.selected.length : "Tooth detail"} />
+          {chart.details.length === 0 ? <p className="body-copy">No tooth selected. Select a tooth to review saved findings.</p> :
             chart.details.map(({ toothNo, lines }) => (
               <div key={toothNo} className="chart-tooth">
                 <strong>{formatToothLabel(toothNo)}</strong>
-                {lines.length ? (
-                  <ul className="chart-findings">
-                    {lines.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="body-copy">
-                    No active findings for this tooth.
-                  </p>
-                )}
+                {lines.length ? <ul className="chart-findings">{lines.map((line) => <li key={line}>{line}</li>)}</ul> : <p className="body-copy">No active findings for this tooth.</p>}
               </div>
             ))
-          )}
+          }
           <div className="chart-overview">
             <SectionHead title="Whole-mouth summary" />
             <p className="body-copy">{chart.summary.overview}</p>
-            {chart.summary.sections
-              .filter((section) => section.items.length > 0)
-              .map((section) => (
-                <div key={section.key} className="chart-tooth">
-                  <strong>{section.heading}</strong>
-                  <ul className="chart-findings">
-                    {section.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+            {chart.summary.sections.filter((section) => section.items.length > 0).map((section) => (
+              <div key={section.key} className="chart-tooth">
+                <strong>{section.heading}</strong>
+                <ul className="chart-findings">{section.items.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+            ))}
           </div>
         </Card>
       </div>
