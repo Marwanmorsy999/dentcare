@@ -2700,19 +2700,9 @@ function ImagingLibrary({
 }
 
 export function ManageUsers() {
-  const [allUsers, setAllUsers] = useState<AdminUser[]>(() => {
-    const base = loadAdminUsers()
-    try {
-      const pending = JSON.parse(
-        localStorage.getItem("dentcare-pending-users") ?? "[]",
-      ) as AdminUser[]
-      return [...base, ...pending]
-    } catch {
-      return base
-    }
-  })
-  const [loading, setLoading] = useState(false)
-  const [selectedId, setSelectedId] = useState(() => loadAdminUsers()[0]?.id ?? "")
+  const [allUsers, setAllUsers] = useState<AdminUser[]>(() => isSupabaseConfigured ? [] : loadAdminUsers())
+  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [selectedId, setSelectedId] = useState(() => isSupabaseConfigured ? "" : loadAdminUsers()[0]?.id ?? "")
   const [draft, setDraft] = useState<AdminUser>(() =>
     loadAdminUsers()[0] ?? {
       id: "",
