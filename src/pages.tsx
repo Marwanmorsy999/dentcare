@@ -78,6 +78,8 @@ import {
   ADMIN_DATA_EVENT,
   adminRoles,
   appendAuditEvent,
+  refreshAuditEvents,
+  refreshAdminSettings,
   loadAdminSettings,
   loadAdminUsers,
   loadAuditEvents,
@@ -3555,14 +3557,25 @@ function escapeCsv(value: string) {
 }
 
 export function AuditLog() {
-  const [events, setEvents] = useState(loadAuditEvents)
+  const [events, setEvents] = useState<AuditEvent[]>(isSupabaseConfigured ? [] : loadAuditEvents())
+  const [loadError, setLoadError] = useState("")
   const [query, setQuery] = useState("")
   const [actionFilter, setActionFilter] = useState("All actions")
 
   useEffect(() => {
-    const refresh = () => setEvents(loadAuditEvents())
-    window.addEventListener(ADMIN_DATA_EVENT, refresh)
-    return () => window.removeEventListener(ADMIN_DATA_EVENT, refresh)
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const result = await refreshAuditEvents()
+        if (!cancelled) { setEvents(result); setLoadError("") }
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Could not load audit history.")
+      }
+    }
+    if (isSupabaseConfigured) void refresh()
+    const onChange = () => { if (isSupabaseConfigured) void refresh(); else setEvents(loadAuditEvents()) }
+    window.addEventListener(ADMIN_DATA_EVENT, onChange)
+    return () => { cancelled = true; window.removeEventListener(ADMIN_DATA_EVENT, onChange) }
   }, [])
 
   const actions = useMemo(
@@ -3600,6 +3613,7 @@ export function AuditLog() {
           </Button>
         }
       />
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
       <div className="audit-filters">
         <Field
           label="Search activity"
@@ -3658,6 +3672,18 @@ export function AdministratorSettings() {
   const [savedSettings, setSavedSettings] = useState<AdminSettings>(loadAdminSettings)
   const [draft, setDraft] = useState<AdminSettings>(loadAdminSettings)
   const [notice, setNotice] = useState(false)
+  const [saveError, setSaveError] = useState("")
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let cancelled = false
+    refreshAdminSettings().then((settings) => {
+      if (!cancelled) { setSavedSettings(settings); setDraft(settings) }
+    }).catch((error) => {
+      if (!cancelled) setSaveError(error instanceof Error ? error.message : "Could not load administrator settings.")
+    })
+    return () => { cancelled = true }
+  }, [])
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedSettings)
 
   function updateSetting<K extends keyof AdminSettings>(
@@ -3668,16 +3694,24 @@ export function AdministratorSettings() {
     setNotice(false)
   }
 
-  function saveSettings() {
-    saveAdminSettings(draft)
-    appendAuditEvent({
-      actor: "Marwan Morsy",
-      action: "Security settings updated",
-      target: "Administration workspace",
-      detail: `Session timeout ${draft.sessionTimeout}; secure sign-in ${draft.requireSecureSignIn ? "required" : "optional"}.`,
-    })
-    setSavedSettings({ ...draft })
-    setNotice(true)
+  async function saveSettings() {
+    setSaving(true)
+    setSaveError("")
+    try {
+      await saveAdminSettings(draft)
+      appendAuditEvent({
+        actor: "Administrator",
+        action: "Security settings updated",
+        target: "Administration workspace",
+        detail: `Session timeout ${draft.sessionTimeout}; secure sign-in ${draft.requireSecureSignIn ? "required" : "optional"}.`,
+      })
+      setSavedSettings({ ...draft })
+      setNotice(true)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save administrator settings.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   function cancelSettings() {
@@ -3694,6 +3728,7 @@ export function AdministratorSettings() {
       <div className="content-grid wide-left admin-settings">
         <Card>
           <SectionHead title="Security policy" action={isDirty ? "Unsaved" : "Saved"} />
+          {saveError && <Notice tone="danger">{saveError}</Notice>}
           {notice && <Notice tone="success">Administrator settings saved.</Notice>}
           <SelectField
             label="Inactive session timeout"
@@ -3742,8 +3777,8 @@ export function AdministratorSettings() {
             <Button variant="ghost" onClick={cancelSettings} disabled={!isDirty}>
               Cancel
             </Button>
-            <Button onClick={saveSettings} disabled={!isDirty}>
-              <Check size={16} /> Save settings
+            <Button onClick={saveSettings} disabled={!isDirty || saving}>
+              <Check size={16} /> {saving ? "Saving…" : "Save settings"}
             </Button>
           </div>
         </Card>
@@ -3777,10 +3812,10 @@ export function AdministratorSettings() {
               </span>
             </label>
           </div>
-          <Notice tone="warning">
+          {!isSupabaseConfigured && <Notice tone="warning">
             This demo stores settings in this browser only. No real accounts or
             messages are created.
-          </Notice>
+          </Notice>}
           <Link to="/admin/audit" className="btn btn-secondary wide">
               Review security activity</Link>
         </Card>
