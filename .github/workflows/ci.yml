@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, redesign-clean-professional, backend-hardening]
   pull_request:
-    branches: [main]
+    branches: [main, redesign-clean-professional]
 
 jobs:
   build-and-test:
