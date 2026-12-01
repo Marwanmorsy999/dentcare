@@ -167,13 +167,14 @@ function readExtra(): Patient[] {
 export const patients: Patient[] = [...basePatients, ...readExtra()]
 export let portalPatient: Patient | null = patients[0] ?? null
 
-export async function refreshPatients() {
+export async function refreshPatients(options: { includeMedicalData?: boolean } = {}) {
   if (!isSupabaseConfigured) return
   try {
-    const [{ data }, { data: medicalData }] = await Promise.all([
-      supabase.from("patients").select("*"),
-      supabase.from("patient_medical_data").select("*"),
-    ])
+    const patientQuery = supabase.from("patients").select("*")
+    const medicalQuery = options.includeMedicalData === false
+      ? Promise.resolve({ data: [] as any[] })
+      : supabase.from("patient_medical_data").select("*")
+    const [{ data }, { data: medicalData }] = await Promise.all([patientQuery, medicalQuery])
     const medicalBySlug = new Map(
       (Array.isArray(medicalData) ? medicalData : []).map((row: any) => [row.patient_slug, row]),
     )
