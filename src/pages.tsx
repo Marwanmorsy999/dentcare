@@ -69,7 +69,7 @@ import {
   useAppointments,
 } from "./app/appointments"
 import { money, usePractice } from "./app/practice"
-import { createInvoice, invoiceBalance, invoicePaid, recordPayment, refreshBilling, updateInvoiceStatus, useBilling } from "./app/billing"
+import { createInvoice, invoiceBalance, invoicePaid, recordPayment, refreshBilling, useBilling } from "./app/billing"
 import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
 import xrayRight from "./assets/images/xray-right-bitewing.webp"
 import xrayLeft from "./assets/images/xray-left-bitewing.webp"
@@ -2421,31 +2421,30 @@ export function BillingPage() {
   const [reference, setReference] = useState("")
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
-  useEffect(() => { refreshBilling() }, [])
+  useEffect(() => { refreshBilling().catch((err) => setError(err?.message || "Could not load billing data.")) }, [])
   const patientInvoices = patient ? invoices.filter((invoice) => invoice.patientSlug === patient.slug) : invoices
   const activeInvoice = invoices.find((invoice) => invoice.id === selectedInvoice)
   const fmt = (value: number) => money(value, practice.currency)
-  function issueInvoice() {
+  async function issueInvoice() {
     setError(""); setMessage("")
     try {
       if (!patient) throw new Error("Choose a patient before creating an invoice.")
       const q = Number(quantity), price = Number(unitPrice), off = Number(discount)
-      const invoice = createInvoice({
+      const invoice = await createInvoice({
         patientSlug: patient.slug, patientName: patient.name,
         issuedAt: new Date().toISOString().slice(0,10), dueAt: dueAt || new Date(Date.now()+14*86400000).toISOString().slice(0,10),
         currency: practice.currency, lines: [{ description, quantity: q, unitPrice: price }],
         subtotal: q*price, discount: off, total: q*price-off, notes,
       })
-      updateInvoiceStatus(invoice.id, "Issued")
       setDescription(""); setUnitPrice(""); setDiscount("0"); setNotes("")
       setSelectedInvoice(invoice.id); setMessage(`Invoice ${invoice.number} issued.`)
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create invoice.") }
   }
-  function addPayment() {
+  async function addPayment() {
     setError(""); setMessage("")
     try {
       if (!activeInvoice) throw new Error("Select an invoice first.")
-      recordPayment({ invoiceId: activeInvoice.id, amount: Number(paymentAmount), method: paymentMethod, reference: reference.trim(), receivedAt: new Date().toISOString(), notes: "" })
+      await recordPayment({ invoiceId: activeInvoice.id, amount: Number(paymentAmount), method: paymentMethod, reference: reference.trim(), receivedAt: new Date().toISOString(), notes: "" })
       setMessage("Payment recorded in the billing ledger."); setPaymentAmount(""); setReference("")
     } catch (e) { setError(e instanceof Error ? e.message : "Could not record payment.") }
   }
