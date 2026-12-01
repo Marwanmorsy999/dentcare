@@ -104,9 +104,12 @@ begin
     where schemaname = 'public'
       and tablename = 'treatment_plans'
       and policyname = 'treatment_plans_read_authorized'
-      and qual ilike '%can_access_clinical%'
+      and qual ilike '%status%'
+      and qual ilike '%Proposed%'
+      and qual ilike '%portal_user_id%'
+      and qual ilike '%has_role%'
   ) then
-    raise exception 'Treatment plan reads are not limited to clinical roles and patient owners';
+    raise exception 'Treatment plan reads are not limited to clinical roles and published plans for the linked patient';
   end if;
 
   if not exists (
@@ -162,6 +165,10 @@ begin
   if has_function_privilege('authenticated', 'private.audit_row_change()', 'EXECUTE')
      or has_function_privilege('anon', 'private.audit_row_change()', 'EXECUTE') then
     raise exception 'Audit trigger function is directly callable from client roles';
+  end if;
+
+  if pg_get_functiondef('private.void_invoice(text)'::regprocedure) not ilike '%for update%' then
+    raise exception 'Invoice voiding does not lock the invoice row against concurrent payments';
   end if;
 
   if not exists (
