@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return json(400, { error: "Invalid JSON body." }); }
-  const allowedRoles = ["dentist", "hygienist", "receptionist", "patient"];
+  const allowedRoles = ["admin", "dentist", "hygienist", "receptionist", "patient"];
   const role = String(body?.role ?? "").toLowerCase();
   const accountStatus = String(body?.accountStatus ?? "active").toLowerCase();
   if (!allowedRoles.includes(role)) return json(400, { error: "Unsupported role. Administrator privileges cannot be assigned through this endpoint." });
