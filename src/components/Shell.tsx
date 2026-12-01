@@ -434,6 +434,7 @@ export function AppShell() {
   }
 
   function switchRole(next: Role) {
+    if (isSupabaseConfigured) return
     localStorage.setItem("dentcare-role", next)
     setRole(next)
     setMenuOpen(false)
@@ -455,6 +456,9 @@ export function AppShell() {
 
   if (isLanding) {
     return <Outlet context={{ role }} />
+  }
+  if (isSupabaseConfigured && !authReady) {
+    return <main className="auth-loading" role="status">Verifying your DentCare session…</main>
   }
 
   return (
