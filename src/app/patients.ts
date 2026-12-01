@@ -227,7 +227,7 @@ export async function registerPatient(input: {
   if (patients.some((item) => item.email.toLowerCase() === normalizedEmail && normalizedEmail)) {
     throw new Error("A patient with this email address is already registered.")
   }
-  const id = `DC-${String(1500 + patients.length).padStart(6, "0")}`
+  const id = `DC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
   const patient = build({
     id,
     name: input.name.trim(),
@@ -243,6 +243,9 @@ export async function registerPatient(input: {
     nhsNumber: "Not recorded",
     allergies: [],
   })
+  // Slugs are route/FK identifiers, so names alone are not unique enough.
+  // Keep them readable while making same-name and concurrent registrations safe.
+  patient.slug = `${slugOf(patient.name) || "patient"}-${id.toLowerCase()}`
   if (isSupabaseConfigured) {
     await supabase.from("patients").insert({
       id: patient.id,
