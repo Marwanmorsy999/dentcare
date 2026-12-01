@@ -284,35 +284,40 @@ export function findPatientByName(name: string) {
   return patients.find((p) => p.name === name)
 }
 
-export function updatePatient(
+export async function updatePatient(
   slug: string,
   updates: Partial<Pick<Patient, "name" | "fullName" | "phone" | "email" | "address" | "status" | "clinician">>,
 ) {
-  const patient = patients.find((p) => p.slug === slug)
-  if (!patient) return
-  Object.assign(patient, updates)
-  if (updates.name) patient.initials = initialsOf(updates.name)
-  if (updates.name) patient.slug = slugOf(updates.name)
-  localStorage.setItem(
-    EXTRA_KEY,
-    JSON.stringify(patients.slice(basePatients.length)),
-  )
-  if (isSupabaseConfigured) {
-    supabase
-      .from("patients")
-      .update({
-        name: patient.name,
-        full_name: patient.fullName,
-        phone: patient.phone,
-        email: patient.email,
-        address: patient.address,
-        status: patient.status,
-        clinician: patient.clinician,
-      })
-      .eq("slug", slug)
-      .then(() => undefined)
-      .catch(() => undefined)
+  const patient = patients.find((item) => item.slug === slug)
+  if (!patient) throw new Error("Patient record not found.")
+  const next = {
+    ...patient,
+    ...updates,
+    email: updates.email?.trim().toLowerCase() ?? patient.email,
   }
+  // Slugs are stable record keys. Renaming a patient must not break foreign keys.
+  if (isSupabaseConfigured) {
+    const result = await supabase.from("patients").update({
+      name: next.name,
+      full_name: next.fullName,
+      phone: next.phone,
+      email: next.email,
+      address: next.address,
+      status: next.status,
+      clinician: next.clinician,
+    }).eq("slug", slug)
+    if (!Array.isArray(result.data) || result.data.length !== 1) {
+      throw new Error("Patient update was not confirmed by the database.")
+    }
+  }
+  Object.assign(patient, next, { slug })
+  patient.initials = initialsOf(patient.name)
+  if (!isSupabaseConfigured) {
+    try {
+      localStorage.setItem(EXTRA_KEY, JSON.stringify(patients.slice(basePatients.length)))
+    } catch { /* browser demo only */ }
+  }
+  return patient
 }
 
 /** "1995-05-19" from a date input to the register's display format. */
@@ -322,7 +327,6 @@ export function dobFromIso(iso: string) {
 }
 
 /** The account the patient portal signs in as. */
-export const portalPatient: Patient | null = patients[0] ?? null
 
 /** The record a clinician is currently working in. Session-scoped so top-level
  *  nav (Imaging, Billing) can send the user at their chosen patient instead of
