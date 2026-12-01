@@ -7,6 +7,16 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
+function parseKeySet(value: string | undefined) {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return typeof parsed === "object" && parsed !== null ? parsed : { default: value };
+  } catch {
+    return { default: value };
+  }
+}
+
 function json(status: number, payload: Record<string, unknown>) {
   return new Response(JSON.stringify(payload), { status, headers: corsHeaders });
 }
@@ -20,8 +30,8 @@ Deno.serve(async (req) => {
   if (!token) return json(401, { error: "Authentication required" });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const publishableKeys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
-  const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+  const publishableKeys = parseKeySet(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"));
+  const secretKeys = parseKeySet(Deno.env.get("SUPABASE_SECRET_KEYS"));
   const publishableKey = publishableKeys.default ?? Deno.env.get("SUPABASE_ANON_KEY");
   const secretKey = secretKeys.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !publishableKey || !secretKey) {
