@@ -39,6 +39,7 @@ export const REASONS = [
 ]
 
 function load(): Appointment[] {
+  if (isSupabaseConfigured) return []
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]")
     return Array.isArray(raw) ? raw : []
@@ -104,27 +105,24 @@ export function addAppointment(input: Omit<Appointment, "id" | "createdAt">) {
   const appt: Appointment = {
     duration: DEFAULT_DURATION,
     ...input,
-    id: `APPT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: "APPT-" + crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   }
-  const previous = items.slice()
   commit([appt, ...items])
-  sync(() => supabase.from("appointments").upsert(toRow(appt)), previous)
+  sync(() => supabase.from("appointments").upsert(toRow(appt)))
   return appt
 }
 
 export function updateAppointment(id: string, patch: Partial<Appointment>) {
-  const previous = items.slice()
-  const next = items.map((a) => (a.id === id ? { ...a, ...patch } : a))
+  const next = items.map((appointment) => appointment.id === id ? { ...appointment, ...patch } : appointment)
   commit(next)
-  const updated = next.find((a) => a.id === id)
-  if (updated) sync(() => supabase.from("appointments").upsert(toRow(updated)), previous)
+  const updated = next.find((appointment) => appointment.id === id)
+  if (updated) sync(() => supabase.from("appointments").upsert(toRow(updated)))
 }
 
 export function removeAppointment(id: string) {
-  const previous = items.slice()
-  commit(items.filter((a) => a.id !== id))
-  sync(() => supabase.from("appointments").delete().eq("id", id), previous)
+  commit(items.filter((appointment) => appointment.id !== id))
+  sync(() => supabase.from("appointments").delete().eq("id", id))
 }
 
 export async function refreshAppointments() {
