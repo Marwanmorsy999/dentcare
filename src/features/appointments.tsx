@@ -130,7 +130,7 @@ export function AppointmentForm({
   const patient = fixedPatient ?? findPatient(v.patientSlug)
   const past = v.date < todayISO() || (v.date === todayISO() && v.time < nowHM())
 
-  function submit() {
+  async function submit() {
     setError("")
     if (!patient) return setError("Choose a patient first.")
     if (!v.date) return setError("Choose a date.")
@@ -150,12 +150,16 @@ export function AppointmentForm({
       location: v.location,
       notes: v.notes.trim() || undefined,
     }
-    if (editingId) {
-      updateAppointment(editingId, acceptsRequest ? { ...base, status: "Scheduled" } : base)
-      const updated = { ...(list.find((a) => a.id === editingId) as Appointment), ...base }
-      onSaved(updated, "updated")
-    } else {
-      onSaved(addAppointment({ ...base, status: "Scheduled", source: "staff" }), "booked")
+    try {
+      if (editingId) {
+        const updated = await updateAppointment(editingId, acceptsRequest ? { ...base, status: "Scheduled" } : base)
+        onSaved(updated, "updated")
+      } else {
+        const created = await addAppointment({ ...base, status: "Scheduled", source: "staff" })
+        onSaved(created, "booked")
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Appointment could not be saved.")
     }
   }
 
@@ -270,31 +274,31 @@ function Row({ a, onEdit, showDay }: { a: Appointment; onEdit?: (a: Appointment)
         {a.status === "Requested" && (
           <>
             <Button onClick={() => onEdit?.(a)}>Accept &amp; book</Button>
-            <Button variant="ghost" onClick={() => updateAppointment(a.id, { status: "Declined" })}>
+            <Button variant="ghost" onClick={() => { void updateAppointment(a.id, { status: "Declined" }).catch(() => undefined) }}>
               Decline
             </Button>
           </>
         )}
         {a.status === "Scheduled" && (
-          <Button variant="secondary" onClick={() => updateAppointment(a.id, { status: "Confirmed" })}>
+          <Button variant="secondary" onClick={() => { void updateAppointment(a.id, { status: "Confirmed" }).catch(() => undefined) }}>
             Confirm
           </Button>
         )}
         {live && (
           <>
-            <Button variant="secondary" onClick={() => updateAppointment(a.id, { status: "Completed" })}>
+            <Button variant="secondary" onClick={() => { void updateAppointment(a.id, { status: "Completed" }).catch(() => undefined) }}>
               Complete
             </Button>
             <Button variant="ghost" onClick={() => onEdit?.(a)}>
               Reschedule
             </Button>
-            <Button variant="ghost" onClick={() => updateAppointment(a.id, { status: "Cancelled" })}>
+            <Button variant="ghost" onClick={() => { void updateAppointment(a.id, { status: "Cancelled" }).catch(() => undefined) }}>
               Cancel
             </Button>
           </>
         )}
         {(a.status === "Cancelled" || a.status === "Declined" || a.status === "Completed") && (
-          <button type="button" className="icon-btn" aria-label="Remove from list" title="Remove" onClick={() => removeAppointment(a.id)}>
+          <button type="button" className="icon-btn" aria-label="Remove from list" title="Remove" onClick={() => { void removeAppointment(a.id).catch(() => undefined) }}>
             <X size={15} />
           </button>
         )}
