@@ -2842,101 +2842,87 @@ export function ManageUsers() {
     setNotice(null)
   }
 
-  function saveUser() {
+  async function saveUser() {
     const normalizedName = draft.name.trim()
     const normalizedEmail = draft.email.trim().toLowerCase()
     if (!normalizedName || !normalizedEmail.includes("@")) {
-      setNotice({
-        tone: "danger",
-        message: "Enter a full name and a valid email address before saving.",
-      })
+      setNotice({ tone: "danger", message: "Enter a full name and a valid email address before saving." })
       return
-    }
-    if (
-      allUsers.some(
-        (user) =>
-          user.id !== draft.id && user.email.toLowerCase() === normalizedEmail,
-      )
-    ) {
-      setNotice({
-        tone: "danger",
-        message: "That email address already belongs to another user.",
-      })
-      return
-    }
-
-    const savedUser = {
-      ...draft,
-      name: normalizedName,
-      email: normalizedEmail,
-    }
-    const nextUsers = isCreating
-      ? [...allUsers, savedUser]
-      : allUsers.map((user) => (user.id === savedUser.id ? savedUser : user))
-    const action = isCreating
-      ? "Account created"
-      : selectedUser?.status !== savedUser.status
-        ? savedUser.status === "Disabled"
-          ? "Account disabled"
-          : "Account enabled"
-        : "Account updated"
-
-    saveAdminUsers(nextUsers)
-    // Remove from pending list if approved/rejected.
-    try {
-      const pending = JSON.parse(
-        localStorage.getItem("dentcare-pending-users") ?? "[]",
-      ) as AdminUser[]
-      const stillPending = pending.filter((u) => u.id !== savedUser.id)
-      localStorage.setItem("dentcare-pending-users", JSON.stringify(stillPending))
-    } catch {
-      /* ignore */
     }
     if (isSupabaseConfigured) {
-      supabase
-        .from("admin_users")
-        .upsert({
-          id: savedUser.id,
-          name: savedUser.name,
-          email: savedUser.email,
-          role: savedUser.role,
-          access: savedUser.access,
-          status: savedUser.status,
-          secure_sign_in: savedUser.secureSignIn,
-          last_active: savedUser.lastActive,
+      try {
+        const dbRole: Record<AdminRole, string> = {
+          "System admin": "admin",
+          Dentist: "dentist",
+          "Dental hygienist": "hygienist",
+          Receptionist: "receptionist",
+          Patient: "patient",
+        }
+        const accountStatus = draft.status === "Disabled" ? "disabled" : draft.status === "Pending" ? "pending" : "active"
+        const result = await supabase.invoke<{ profile: any; invited: boolean }>("manage-staff", {
+          action: isCreating ? "invite" : "update",
+          ...(isCreating ? { email: normalizedEmail } : { userId: draft.id }),
+          displayName: normalizedName,
+          role: dbRole[draft.role],
+          accountStatus,
         })
-        .then(() => undefined)
-        .catch(() => {
-          setNotice({
-            tone: "danger",
-            message: "Saved locally, but failed to persist to Supabase.",
-          })
-        })
+        const { data } = await supabase.from("admin_users").select("*").order("name", { ascending: true })
+        if (!Array.isArray(data)) throw new Error("Staff action completed, but users could not be reloaded.")
+        const mapped: AdminUser[] = data.map((row: any) => ({
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+          access: row.access,
+          status: row.status,
+          secureSignIn: true,
+          lastActive: row.last_active ?? "Not signed in yet",
+        }))
+        setAllUsers(mapped)
+        const selected = mapped.find((user) => user.id === result.profile?.id) ?? mapped[0]
+        if (selected) {
+          setSelectedId(selected.id)
+          setDraft({ ...selected })
+        }
+        setIsCreating(false)
+        setNotice({ tone: "success", message: result.invited ? `Invitation sent to ${normalizedEmail}.` : `${normalizedName}'s account was updated.` })
+        return
+      } catch (err: any) {
+        setNotice({ tone: "danger", message: err?.message || "Could not save the account." })
+        return
+      }
     }
+
+    const savedUser = { ...draft, name: normalizedName, email: normalizedEmail }
+    const nextUsers = isCreating
+      ? [...allUsers, savedUser]
+      : allUsers.map((user) => user.id === savedUser.id ? savedUser : user)
+    saveAdminUsers(nextUsers)
     appendAuditEvent({
-      actor: "Marwan Morsy",
-      action,
+      actor: "Demo administrator",
+      action: isCreating ? "Demo account created" : "Demo account updated",
       target: savedUser.name,
-      detail: `${savedUser.role} · ${savedUser.access} access · secure sign-in ${savedUser.secureSignIn ? "required" : "optional"}.`,
+      detail: `${savedUser.role} · ${savedUser.access} access.`,
     })
     setAllUsers(nextUsers)
     setSelectedId(savedUser.id)
     setDraft({ ...savedUser })
     setIsCreating(false)
-    setNotice({ tone: "success", message: `${savedUser.name} was saved.` })
+    setNotice({ tone: "success", message: `${savedUser.name} was saved in this browser demo.` })
   }
 
-  function sendPasswordReset() {
-    appendAuditEvent({
-      actor: "Marwan Morsy",
-      action: "Password reset sent",
-      target: draft.name,
-      detail: `Reset instructions queued for ${draft.email}.`,
-    })
-    setNotice({
-      tone: "info",
-      message: `Password reset instructions were queued for ${draft.email}.`,
-    })
+  async function sendPasswordReset() {
+    if (!draft.email) return
+    if (!isSupabaseConfigured) {
+      setNotice({ tone: "info", message: "Password reset is available only with Supabase configured." })
+      return
+    }
+    try {
+      await supabase.auth.resetPasswordForEmail(draft.email)
+      setNotice({ tone: "success", message: `Password reset instructions were sent to ${draft.email}.` })
+    } catch (err: any) {
+      setNotice({ tone: "danger", message: err?.message || "Could not send password reset instructions." })
+    }
   }
 
   return (
