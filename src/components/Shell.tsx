@@ -211,6 +211,7 @@ export function AppShell() {
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured)
   const [authError, setAuthError] = useState("")
   const [userDisplayName, setUserDisplayName] = useState("")
+  const [dataError, setDataError] = useState("")
   useEffect(() => {
     if (!isSupabaseConfigured || isLanding) return
     let cancelled = false
@@ -297,6 +298,15 @@ export function AppShell() {
     const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches)
     mq.addEventListener("change", handler)
     return () => mq.removeEventListener("change", handler)
+  }, [])
+
+  useEffect(() => {
+    const onDataError = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      setDataError(detail || "A change could not be saved. Reload the page and try again.")
+    }
+    window.addEventListener("dentcare-data-error", onDataError)
+    return () => window.removeEventListener("dentcare-data-error", onDataError)
   }, [])
 
   useEffect(() => {
@@ -652,6 +662,8 @@ export function AppShell() {
           </div>
         </header>
         <main className="content">
+          {authError && <div role="alert" className="data-error-banner">{authError} Refresh the page to retry.</div>}
+          {dataError && <div role="alert" className="data-error-banner">{dataError}</div>}
           <Outlet context={{ role }} />
         </main>
         <footer className="app-footer">
