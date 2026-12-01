@@ -37,12 +37,18 @@ import {
   type AuditEvent,
 } from "../app/admin"
 
-type Role = "dentist" | "receptionist" | "admin" | "patient"
+type Role = "dentist" | "hygienist" | "receptionist" | "admin" | "patient"
 const profiles = {
   dentist: {
     initials: "MT",
     name: "Dr Mohamed Tareq",
     role: "General dentist",
+    section: "Workspace",
+  },
+  hygienist: {
+    initials: "DH",
+    name: "Dental hygienist",
+    role: "Dental hygienist",
     section: "Workspace",
   },
   receptionist: {
@@ -105,6 +111,14 @@ const nav: Record<
     { label: "Billing", to: "/billing", icon: "billing" },
     { label: "Reports", to: "/reports", icon: "reports" },
     { label: "Settings", to: "/settings", icon: "settings" },
+  ],
+  hygienist: [
+    { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
+    { label: "Patients", to: "/patients", icon: "patients" },
+    { label: "Appointments", to: "/appointments", icon: "appointments" },
+    { label: "Dental Records", to: "/patients", icon: "records" },
+    { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
+    { label: "Imaging", to: "/imaging", icon: "imaging" },
   ],
   receptionist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
@@ -189,43 +203,51 @@ export function AppShell() {
     location.pathname === "/services" ||
     location.pathname.startsWith("/services/")
 
-  useEffect(() => {
-    if (!isSupabaseConfigured) return
-    const session = supabase.auth.getSession()
-    if (!session && location.pathname !== "/login") {
-      navigate("/login")
-      return
+    useEffect(() => {
+    if (!isSupabaseConfigured || isLanding) return
+    let cancelled = false
+    async function hydrateVerifiedUser() {
+      const session = await supabase.auth.getSession()
+      if (cancelled) return
+      if (!session?.user?.id) {
+        localStorage.removeItem("dentcare-role")
+        if (location.pathname !== "/login" && location.pathname !== "/register") navigate("/login")
+        return
+      }
+      try {
+        const { data } = await supabase
+          .from("user_profiles")
+          .select("role,account_status,display_name")
+          .eq("id", session.user.id)
+          .single()
+        if (cancelled) return
+        if (!data || data.account_status !== "active") {
+          await supabase.auth.signOut().catch(() => undefined)
+          localStorage.removeItem("dentcare-role")
+          if (location.pathname !== "/login") navigate("/login")
+          return
+        }
+        const r = String(data.role).toLowerCase()
+        const mapped: Role =
+          r === "admin" ? "admin" :
+          r === "receptionist" ? "receptionist" :
+          r === "patient" ? "patient" :
+          r === "hygienist" ? "hygienist" : "dentist"
+        setRole(mapped)
+        localStorage.removeItem("dentcare-role")
+        if (location.pathname === "/login" || location.pathname === "/register") {
+          navigate(mapped === "patient" ? "/my/appointments" : mapped === "admin" ? "/admin/users" : "/dashboard")
+        }
+      } catch {
+        if (!cancelled) {
+          await supabase.auth.signOut().catch(() => undefined)
+          if (location.pathname !== "/login") navigate("/login")
+        }
+      }
     }
-    if (session?.user?.email) {
-      supabase
-        .from("admin_users")
-        .select("role,status")
-        .eq("email", session.user.email.toLowerCase())
-        .single()
-        .then(({ data }: { data: any }) => {
-          if (!data || data.status !== "Active") {
-            localStorage.removeItem("dentcare-role")
-            supabase.auth.signOut().catch(() => undefined)
-            if (location.pathname !== "/login") navigate("/login")
-            return
-          }
-          if (data?.role) {
-            const r = String(data.role).toLowerCase()
-            const mapped: Role =
-              r.includes("admin")
-                ? "admin"
-                : r.includes("reception")
-                  ? "receptionist"
-                  : r.includes("patient")
-                    ? "patient"
-                    : "dentist"
-            setRole(mapped)
-            localStorage.setItem("dentcare-role", mapped)
-          }
-        })
-        .catch(() => undefined)
-    }
-  }, [location.pathname])
+    void hydrateVerifiedUser()
+    return () => { cancelled = true }
+  }, [location.pathname, isLanding, navigate])
 
   const [role, setRole] = useState<Role>(
     () => (localStorage.getItem("dentcare-role") as Role) || "dentist",
@@ -388,7 +410,7 @@ export function AppShell() {
   function signOut() {
     localStorage.removeItem("dentcare-role")
     if (isSupabaseConfigured) {
-      supabase.auth.signOut().catch(() => undefined)
+      void supabase.auth.signOut().catch(() => undefined)
     }
     navigate("/login")
   }
@@ -589,7 +611,7 @@ export function AppShell() {
               </button>
               {menuOpen && (
                 <div className="profile-menu">
-                  {roleMenu.map((item) => (
+                  {!isSupabaseConfigured && roleMenu.map((item) => (
                     <button
                       key={item.value}
                       type="button"
