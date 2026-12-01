@@ -14,6 +14,7 @@
 --   20261201010117_revoke_default_anon_grants.sql
 --   20261201010223_revoke_public_schema_usage.sql
 --   20261201010255_split_write_policies.sql
+--   20261201010500_record_metadata_audit.sql
 --
 -- For a new project, apply all files in filename order with Supabase CLI:
 --   supabase db push
