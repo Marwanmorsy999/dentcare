@@ -9,7 +9,7 @@
 -- applied to the DentCare project:
 --   20261201004352_backend_core.sql
 --   20261201005050_media_settings_private_rpc.sql
---   20261201005500_restrict_imaging_read.sql
+--   20261201005808_restrict_imaging_read.sql
 --
 -- For a new project, apply all files in filename order with Supabase CLI:
 --   supabase db push
