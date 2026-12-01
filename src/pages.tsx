@@ -314,68 +314,60 @@ function StatCard({
 export function Login() {
   const navigate = useNavigate()
   const { isDark, toggleTheme } = useTheme()
-  const [email, setEmail] = useState("mohamed.tareq@practice.example")
-  const [password, setPassword] = useState("DentCare2026")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [resetSent, setResetSent] = useState(false)
-  const role = email.includes("fady")
+  const [authError, setAuthError] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const demoRole = email.toLowerCase().includes("fady")
     ? "receptionist"
-    : email.includes("marwan")
+    : email.toLowerCase().includes("marwan")
       ? "admin"
-      : email.includes("ahmed")
+      : email.toLowerCase().includes("ahmed")
         ? "patient"
         : "dentist"
-  const [authError, setAuthError] = useState("")
-  function logIn() {
+  async function logIn() {
     setAuthError("")
-    const finish = (resolvedRole: string) => {
-      localStorage.setItem("dentcare-role", resolvedRole)
-      navigate(
-        resolvedRole === "patient"
-          ? "/my/appointments"
-          : resolvedRole === "admin"
-            ? "/admin/users"
-            : "/dashboard",
-      )
-    }
-    const resolveRole = async () => {
+    setSubmitting(true)
+    try {
       if (isSupabaseConfigured) {
-        try {
-          const { data } = await supabase
-            .from("admin_users")
-            .select("role")
-            .eq("email", email.trim().toLowerCase())
-            .single()
-          if (data?.role) {
-            const r = String(data.role).toLowerCase()
-            if (r.includes("admin")) return "admin"
-            if (r.includes("reception")) return "receptionist"
-            if (r.includes("patient")) return "patient"
-            return "dentist"
-          }
-        } catch {
-          /* fall back */
+        await supabase.auth.signInWithPassword(email.trim(), password)
+        const session = await supabase.auth.getSession()
+        if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
+        const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
+        if (!data || data.account_status !== "active") {
+          await supabase.auth.signOut()
+          throw new Error("This account is disabled or has not been activated.")
         }
+        const role = String(data.role).toLowerCase()
+        navigate(role === "patient" ? "/my/appointments" : role === "admin" ? "/admin/users" : "/dashboard")
+      } else {
+        localStorage.setItem("dentcare-role", demoRole)
+        navigate(demoRole === "patient" ? "/my/appointments" : demoRole === "admin" ? "/admin/users" : "/dashboard")
       }
-      return role
+    } catch (err: any) {
+      setAuthError(err?.message || "Sign in failed.")
+    } finally {
+      setSubmitting(false)
     }
-    if (isSupabaseConfigured) {
-      supabase.auth
-        .signInWithPassword(email, password)
-        .then(async (res: any) => {
-          const error = res?.error
-          if (error) {
-            setAuthError(error.message || "Sign in failed.")
-            return
-          }
-          const resolvedRole = await resolveRole()
-          finish(resolvedRole)
-        })
-        .catch((err: any) => {
-          setAuthError(err?.message || "Sign in failed.")
-        })
-    } else {
-      resolveRole().then(finish)
+  }
+  async function requestPasswordReset() {
+    setAuthError("")
+    setResetSent(false)
+    if (!email.trim()) {
+      setAuthError("Enter your email address first.")
+      return
+    }
+    if (!isSupabaseConfigured) {
+      setAuthError("Password reset is unavailable in offline demo mode.")
+      return
+    }
+    try {
+      await supabase.auth.resetPasswordForEmail(email.trim())
+      setResetSent(true)
+    } catch (err: any) {
+      setAuthError(err?.message || "Could not send password reset instructions.")
     }
   }
   const demos = [
@@ -486,14 +478,14 @@ export function Login() {
             <button
               type="button"
               className="text-link"
-              onClick={() => setResetSent(true)}
+              onClick={requestPasswordReset}
             >
               Forgot password?
             </button>
           </div>
           {authError && <Notice tone="danger">{authError}</Notice>}
-          <Button type="submit" className="wide">
-            Log in <ArrowRight size={17} />
+          <Button type="submit" className="wide" disabled={submitting}>
+            {submitting ? "Signing in…" : "Log in"} <ArrowRight size={17} />
           </Button>
           <p className="secure-line">
             <ShieldCheck size={15} /> Authorized staff and patients only
@@ -504,7 +496,7 @@ export function Login() {
               Create one
             </Link>
           </p>
-          <div className="demo">
+          {!isSupabaseConfigured && <div className="demo">
             <span>Demo as</span>
             <div>
               {demos.map(([name, value]) => (
@@ -520,7 +512,7 @@ export function Login() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
         </form>
         <footer className="login-side-foot">
           <span>
@@ -4090,7 +4082,6 @@ export function RegisterAccount() {
     name: "",
     email: "",
     password: "",
-    role: "Patient" as "Dentist" | "Receptionist" | "Patient",
   })
   const [error, setError] = useState("")
   const [success, setSuccess] = useState(false)
@@ -4116,45 +4107,10 @@ export function RegisterAccount() {
     }
     setSubmitting(true)
     try {
-      if (isSupabaseConfigured) {
-        await supabase.auth.signUp(form.email.trim(), form.password)
-        await supabase.from("admin_users").insert({
-          id: `usr-${Date.now()}`,
-          name: form.name.trim(),
-          email: form.email.trim().toLowerCase(),
-          role: form.role,
-          access:
-            form.role === "Dentist"
-              ? "Clinical"
-              : form.role === "Receptionist"
-                ? "Operations"
-                : "Own information",
-          status: "Pending",
-          secure_sign_in: true,
-          last_active: "Not signed in yet",
-        })
-      } else {
-        const pending = JSON.parse(
-          localStorage.getItem("dentcare-pending-users") ?? "[]",
-        )
-        pending.push({
-          id: `usr-${Date.now()}`,
-          name: form.name.trim(),
-          email: form.email.trim().toLowerCase(),
-          role: form.role,
-          access:
-            form.role === "Dentist"
-              ? "Clinical"
-              : form.role === "Receptionist"
-                ? "Operations"
-                : "Own information",
-          status: "Pending",
-          secureSignIn: true,
-          lastActive: "Not signed in yet",
-          password: form.password,
-        })
-        localStorage.setItem("dentcare-pending-users", JSON.stringify(pending))
+      if (!isSupabaseConfigured) {
+        throw new Error("Account registration requires a configured Supabase project. Offline demo mode does not create or store passwords.")
       }
+      await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim())
       setSuccess(true)
     } catch (err: any) {
       setError(err?.message || "Registration failed.")
@@ -4223,14 +4179,11 @@ export function RegisterAccount() {
           </span>
           <h2>Create account</h2>
           <p>
-            Register for access to the DentCare workspace. An administrator
-            admits new accounts before they can sign in.
+            Create a patient account. Staff access is provisioned only by an administrator.
           </p>
           {success ? (
             <Notice tone="success">
-              Your account has been created and is pending administrator
-              approval. You'll be able to sign in once an admin admits your
-              account.
+              Your patient account has been created. Complete any email confirmation requested by the practice, then sign in. Staff roles cannot be self-assigned.
             </Notice>
           ) : (
             <>
@@ -4255,15 +4208,6 @@ export function RegisterAccount() {
                 onChange={(e) => setField("password")(e.target.value)}
                 placeholder="At least 6 characters"
               />
-              <SelectField
-                label="Role *"
-                value={form.role}
-                onChange={(e) => setField("role")(e.target.value)}
-              >
-                <option>Patient</option>
-                <option>Dentist</option>
-                <option>Receptionist</option>
-              </SelectField>
               <Button type="submit" className="wide" disabled={submitting}>
                 <Check size={16} />{" "}
                 {submitting ? "Creating..." : "Create account"}
