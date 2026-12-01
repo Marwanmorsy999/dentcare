@@ -134,6 +134,36 @@ begin
     raise exception 'Supabase RLS event trigger helper is executable through the Data API';
   end if;
 
+  if (
+    select count(*)
+    from pg_trigger tr
+    join pg_class c on c.oid = tr.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and not tr.tgisinternal
+      and tr.tgname in (
+        'audit_patient_demographics',
+        'audit_patient_medical_data',
+        'audit_appointments',
+        'audit_clinical_notes',
+        'audit_dental_charts',
+        'audit_prescriptions',
+        'audit_treatment_plans',
+        'audit_invoices',
+        'audit_payments',
+        'audit_patient_images',
+        'audit_practice_settings',
+        'audit_admin_settings'
+      )
+  ) <> 12 then
+    raise exception 'Metadata-only audit triggers are missing';
+  end if;
+
+  if has_function_privilege('authenticated', 'private.audit_row_change()', 'EXECUTE')
+     or has_function_privilege('anon', 'private.audit_row_change()', 'EXECUTE') then
+    raise exception 'Audit trigger function is directly callable from client roles';
+  end if;
+
   if not exists (
     select 1 from pg_constraint
     where conname = 'appointments_no_clinician_overlap'
