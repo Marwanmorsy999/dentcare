@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react"
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { BrandMark } from "./components/BrandLogo"
 import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router"
 import {
@@ -2470,172 +2470,178 @@ export function ReportsPage() {
   </>
 }
 
+type ImagingItem = {
+  id?: string
+  name: string
+  date: string
+  src: string
+  region: string
+  fictional?: boolean
+}
+
 export function Imaging({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient ?? portalPatient
-  if (!patient) {
-    return <NoPatientSelected purpose="imaging" />
-  }
-  if (!patient.populated) {
-    return (
-      <>
-        <PageTitle
-          title="Dental imaging"
-          subtitle={`Patients / ${patient.name} / Imaging library`}
-        />
-        <PatientHeader patient={patient} active="Imaging" />
-        <EmptyRecord
-          patient={patient}
-          area="Image"
-          actionTo={`/patients/${patient.slug}/chart`}
-          actionLabel="Open dental chart"
-        />
-      </>
-    )
-  }
-  // Keyed so switching patient never carries the previous library over.
+  if (!patient) return <NoPatientSelected purpose="imaging" />
   return <ImagingLibrary key={patient.slug} patient={patient} portal={portal} />
 }
 
-function ImagingLibrary({
-  patient,
-  portal = false,
-}: {
-  patient: Patient
-  portal?: boolean
-}) {
+function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?: boolean }) {
+  const outlet = useOutletContext<{ role?: string }>()
+  const canUpload = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const fileInput = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState(0)
-  const [images, setImages] = useState(() => [
-    {
-      name: "Right bitewing",
-      date: "24 Sep 2026",
-      src: xrayRight,
-      region: "Bitewing · Upper right (16)",
-    },
-    {
-      name: "Left bitewing",
-      date: "24 Sep 2026",
-      src: xrayLeft,
-      region: "Bitewing · Upper left",
-    },
-    {
-      name: "Periapical · tooth 36",
-      date: "12 Apr 2024",
-      src: xrayPeriapical,
-      region: "Periapical · Tooth 36",
-    },
+  const [images, setImages] = useState<ImagingItem[]>(() => isSupabaseConfigured ? [] : [
+    { name: "Right bitewing", date: "24 Sep 2026", src: xrayRight, region: "Bitewing · Upper right (16)", fictional: true },
+    { name: "Left bitewing", date: "24 Sep 2026", src: xrayLeft, region: "Bitewing · Upper left", fictional: true },
+    { name: "Periapical · tooth 36", date: "12 Apr 2024", src: xrayPeriapical, region: "Periapical · Tooth 36", fictional: true },
   ])
   const [zoom, setZoom] = useState(1)
+  const [uploading, setUploading] = useState(false)
+  const [loadError, setLoadError] = useState("")
+  const [uploadError, setUploadError] = useState("")
 
-  function addImage() {
-    const nextIndex = images.length + 1
-    const next = {
-      name: `Uploaded image ${nextIndex}`,
-      date: "08 Oct 2026",
-      // Sample plates only; a real upload would carry its own file name.
-      src: xrayRight,
-      region: "Bitewing · Imported",
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    let cancelled = false
+    async function loadImages() {
+      try {
+        const { data } = await supabase.from("patient_images").select("*")
+          .eq("patient_slug", patient.slug).order("created_at", { ascending: false })
+        if (!Array.isArray(data)) throw new Error("Imaging records could not be loaded.")
+        const mapped = await Promise.all(data.map(async (row: any) => ({
+          id: row.id,
+          name: row.original_name,
+          date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
+          src: await supabase.storage.createSignedUrl("dental-imaging", row.storage_path, 3600),
+          region: "Uploaded clinical image",
+          fictional: false,
+        })))
+        if (!cancelled) {
+          setImages(mapped)
+          setImage(0)
+          setLoadError("")
+        }
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Imaging records could not be loaded.")
+      }
     }
-    setImages((prev) => [...prev, next])
-    setImage(images.length)
+    void loadImages()
+    return () => { cancelled = true }
+  }, [patient.slug])
+
+  async function uploadImage(file: File) {
+    setUploadError("")
+    if (!canUpload) { setUploadError("Only authorized clinical staff can upload imaging."); return }
+    const allowed = ["image/jpeg", "image/png", "image/webp"]
+    if (!allowed.includes(file.type)) { setUploadError("Choose a JPEG, PNG, or WEBP image."); return }
+    if (file.size <= 0 || file.size > 20 * 1024 * 1024) { setUploadError("Image must be smaller than 20 MB."); return }
+    setUploading(true)
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_")
+    const path = patient.slug + "/" + crypto.randomUUID() + "-" + safeName
+    try {
+      await supabase.storage.upload("dental-imaging", path, file)
+      try {
+        const id = "IMG-" + crypto.randomUUID()
+        await supabase.from("patient_images").insert({
+          id,
+          patient_slug: patient.slug,
+          storage_path: path,
+          original_name: file.name,
+          mime_type: file.type,
+          file_size: file.size,
+        })
+        const src = await supabase.storage.createSignedUrl("dental-imaging", path, 3600)
+        const next: ImagingItem = {
+          id,
+          name: file.name,
+          date: new Date().toLocaleDateString("en-GB"),
+          src,
+          region: "Uploaded clinical image",
+          fictional: false,
+        }
+        setImages((current) => [next, ...current])
+        setImage(0)
+      } catch (error) {
+        await supabase.storage.remove("dental-imaging", path).catch(() => undefined)
+        throw error
+      }
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Image upload failed.")
+    } finally {
+      setUploading(false)
+      if (fileInput.current) fileInput.current.value = ""
+    }
   }
 
   return (
     <>
       <PageTitle
         title={portal ? "My dental imaging" : "Dental imaging"}
-        subtitle={
-          portal
-            ? "My care / Imaging library"
-            : `Patients / ${patient.name} / Imaging library`
-        }
-        action={
-          portal ? undefined : (
-            <Button onClick={addImage}>
-              <Plus size={16} /> Upload image
-            </Button>
-          )
-        }
+        subtitle={portal ? "My care / Imaging library" : `Patients / ${patient.name} / Imaging library`}
+        action={canUpload ? (
+          <Button disabled={uploading} onClick={() => fileInput.current?.click()}>
+            <Plus size={16} /> {uploading ? "Uploading…" : "Upload image"}
+          </Button>
+        ) : undefined}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          if (file) void uploadImage(file)
+        }}
       />
       <PatientHeader patient={patient} active="Imaging" portal={portal} />
+      {loadError && <Notice tone="danger">{loadError}</Notice>}
+      {uploadError && <Notice tone="danger">{uploadError}</Notice>}
       <div className="imaging-layout">
         <Card className="gallery">
-          <SectionHead
-            title="Image gallery"
-            action={`${images.length} images`}
-          />
+          <SectionHead title="Image gallery" action={`${images.length} images`} />
           {images.map((img, i) => (
-            <button
-              className={image === i ? "active" : ""}
-              onClick={() => setImage(i)}
-              key={`${img.src}-${i}`}
-            >
+            <button className={image === i ? "active" : ""} onClick={() => setImage(i)} key={img.id ?? img.src}>
               <img className="xray-thumb" src={img.src} alt={img.name} />
               <strong>{img.name}</strong>
-              <small>{img.date} · Fictional image</small>
+              <small>{img.date}{img.fictional ? " · Synthetic sample" : " · Private clinical image"}</small>
             </button>
           ))}
-          {images.length === 0 && (
-            <p className="body-copy">
-              No images captured for {patient.name}. Upload to start the library.
-            </p>
-          )}
+          {images.length === 0 && <p className="body-copy">No imaging is stored for {patient.name} yet.</p>}
         </Card>
         <Card className="viewer">
           <div className="section-head">
-            <h2>
-              {images[image]?.name} · {images[image]?.date}
-            </h2>
-            <div className="viewer-actions">
-              <button
-                type="button"
-                aria-label="Zoom out"
-                title="Zoom out"
-                onClick={() => setZoom((z) => Math.max(0.75, z - 0.1))}
-              >
-                −
-              </button>
-              <span>
-                <Search size={16} /> {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                aria-label="Zoom in"
-                title="Zoom in"
-                onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
-              >
-                +
-              </button>
-            </div>
+            <h2>{images[image]?.name ?? "Image viewer"}</h2>
+            {images.length > 0 && <div className="viewer-actions">
+              <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.75, z - 0.1))}>−</button>
+              <span><Search size={16} /> {Math.round(zoom * 100)}%</span>
+              <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((z) => Math.min(2, z + 0.1))}>+</button>
+            </div>}
           </div>
           <div className="xray-main">
-            <small>SYNTHETIC · EDUCATIONAL IMAGE</small>
-            <img
-              className="xray-full"
-              style={{ transform: `scale(${zoom})` }}
-              src={images[image]?.src}
-              alt={`${images[image]?.name} dental image`}
-              onError={(e) => {
-                console.error("X-ray image failed to load:", e.currentTarget.src)
-              }}
-            />
+            {images[image] ? (
+              <>
+                <small>{images[image].fictional ? "SYNTHETIC · EDUCATIONAL IMAGE" : "PRIVATE CLINICAL IMAGE"}</small>
+                <img
+                  className="xray-full"
+                  style={{ transform: `scale(${zoom})` }}
+                  src={images[image].src}
+                  alt={images[image].name}
+                  onError={() => setLoadError("This signed image link may have expired. Reload the imaging page to request a new one.")}
+                />
+              </>
+            ) : <p className="body-copy">Select an image from the gallery to view it here.</p>}
           </div>
-
         </Card>
         <Card>
           <SectionHead title="Image metadata" />
-          <Badge tone="amber">Educational sample</Badge>
+          <Badge tone={images[image]?.fictional ? "amber" : "blue"}>{images[image]?.fictional ? "Educational sample" : "Private storage"}</Badge>
           <Info label="Patient / record" value={`${patient.name} · ${patient.id}`} />
-          <Info
-            label="Image type / region"
-            value={images[image]?.region || "Bitewing"}
-          />
-          <Info
-            label="Date / uploaded by"
-            value={`${images[image]?.date} · ${patient.clinician}`}
-          />
-          <Info label="File" value={`${images[image]?.src?.split("/").pop()} · 1600 × 1000`} />
-          <Info label="Source" value="Synthetic educational illustration" />
+          <Info label="Image type / region" value={images[image]?.region || "Not selected"} />
+          <Info label="Date" value={images[image]?.date || "Not selected"} />
+          <Info label="File" value={images[image]?.name || "Not selected"} />
+          <Info label="Source" value={images[image]?.fictional ? "Synthetic educational illustration" : images[image] ? "Private Supabase Storage" : "No file selected"} />
         </Card>
       </div>
     </>
