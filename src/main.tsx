@@ -3,15 +3,11 @@ import ReactDOM from "react-dom/client"
 import App from "./App"
 import "./index.css"
 import "./styles/odontogram.scoped.css"
-import { refreshPatients } from "./app/patients"
-import { refreshAppointments } from "./app/appointments"
-import { refreshPractice } from "./app/practice"
 
-await refreshPatients()
-await refreshAppointments()
-await refreshPractice()
+const root = document.getElementById("root")
+if (!root) throw new Error("DentCare root element was not found.")
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,
