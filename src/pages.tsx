@@ -1440,44 +1440,13 @@ const mayaNotes: readonly ClinicalNote[] = [
 export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
-  if (!patient) {
-    return <NoPatientSelected purpose="clinical notes" />
-  }
+  const slug = patient?.slug
   const [extraNotes, setExtraNotes] = useState<ClinicalNote[]>(() => {
+    if (isSupabaseConfigured || !slug) return []
     try {
-      return JSON.parse(
-        localStorage.getItem(`dentcare-notes-${patient!.slug}`) ?? "[]",
-      ) as ClinicalNote[]
-    } catch {
-      return []
-    }
+      return JSON.parse(localStorage.getItem("dentcare-notes-" + slug) ?? "[]") as ClinicalNote[]
+    } catch { return [] }
   })
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return
-    let cancelled = false
-    supabase
-      .from("clinical_notes")
-      .select("*")
-      .eq("patient_slug", patient!.slug)
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
-        if (cancelled || !Array.isArray(data)) return
-        const mapped: ClinicalNote[] = data.map((row: any) => ({
-          date: row.date,
-          clinician: row.clinician,
-          title: row.title,
-          tag: row.tag,
-          tone: row.tone,
-          findings: row.findings,
-          plan: row.plan,
-        }))
-        setExtraNotes(mapped)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [patient])
   const [noteForm, setNoteForm] = useState({
     title: "",
     findings: "",
@@ -1485,16 +1454,41 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     tag: "Active problem",
     tone: "blue" as ClinicalNote["tone"],
   })
-  const [noteSaved, setNoteSaved] = useState(false)\n  const [noteError, setNoteError] = useState("")\n  const [savingNote, setSavingNote] = useState(false)
-  const notes = [...extraNotes, ...(patient.populated ? mayaNotes : [])]
+  const [noteSaved, setNoteSaved] = useState(false)
+  const [noteError, setNoteError] = useState("")
+  const [savingNote, setSavingNote] = useState(false)
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !slug) return
+    let cancelled = false
+    supabase.from("clinical_notes").select("*").eq("patient_slug", slug)
+      .order("created_at", { ascending: false })
+      .then(({ data }: { data: any }) => {
+        if (cancelled || !Array.isArray(data)) return
+        setExtraNotes(data.map((row: any) => ({
+          date: row.date,
+          clinician: row.clinician,
+          title: row.title,
+          tag: row.tag,
+          tone: row.tone,
+          findings: row.findings,
+          plan: row.plan,
+        })))
+      })
+      .catch((error) => {
+        if (!cancelled) setNoteError(error instanceof Error ? error.message : "Clinical notes could not be loaded.")
+      })
+    return () => { cancelled = true }
+  }, [slug])
 
   async function saveNote() {
-    if (!noteForm.title.trim() || !noteForm.findings.trim()) return
+    if (!patient || !noteForm.title.trim() || !noteForm.findings.trim()) return
     setSavingNote(true)
     setNoteError("")
+    setNoteSaved(false)
     const next: ClinicalNote = {
       date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-      clinician: patient!.clinician,
+      clinician: patient.clinician,
       title: noteForm.title.trim(),
       tag: noteForm.tag,
       tone: noteForm.tone,
@@ -1505,7 +1499,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
       if (isSupabaseConfigured) {
         await supabase.from("clinical_notes").insert({
           id: "note-" + crypto.randomUUID(),
-          patient_slug: patient!.slug,
+          patient_slug: patient.slug,
           date: next.date,
           clinician: next.clinician,
           title: next.title,
@@ -1515,8 +1509,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
           plan: next.plan,
         })
       } else {
-        const updated = [next, ...extraNotes]
-        localStorage.setItem("dentcare-notes-" + patient!.slug, JSON.stringify(updated))
+        localStorage.setItem("dentcare-notes-" + patient.slug, JSON.stringify([next, ...extraNotes]))
       }
       setExtraNotes((current) => [next, ...current])
       setNoteForm({ title: "", findings: "", plan: "", tag: "Active problem", tone: "blue" })
@@ -1527,79 +1520,63 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
       setSavingNote(false)
     }
   }
+
+  if (!patient) return <NoPatientSelected purpose="clinical notes" />
+  const notes = [...extraNotes, ...(!isSupabaseConfigured && patient.populated ? mayaNotes : [])]
   return (
     <>
       <PageTitle
         title={portal ? "My clinical notes" : "Clinical notes"}
-        subtitle={
-          portal
-            ? "My care / Note history"
-            : `Patients / ${patient.name} / Note history`
-        }
-        action={
-          portal ? undefined : (
-            <Link to={`/patients/${patient.slug}/diagnosis`} className="btn btn-primary">
-                <Plus size={16} /> Record diagnosis</Link>
-          )
-        }
+        subtitle={portal ? "My care / Note history" : `Patients / ${patient.name} / Note history`}
+        action={portal ? undefined : (
+          <Link to={`/patients/${patient.slug}/diagnosis`} className="btn btn-primary">
+            <Plus size={16} /> Record diagnosis
+          </Link>
+        )}
       />
-      <PatientHeader
-        patient={patient}
-        active="Clinical notes"
-        portal={portal}
-      />
-              <div className="content-grid wide-left" key={patient.slug}>
-          <Card>
-            <SectionHead
-              title="Note history"
-              action={`${notes.length} entries`}
-            />
-            {!portal && (
-              <div className="note-form" style={{ marginBottom: 16 }}>
-                {noteError && <Notice tone="danger">{noteError}</Notice>}\n                {noteSaved && (
-                  <Notice tone="success">Note recorded.</Notice>
-                )}
-                <Field
-                  label="Title *"
-                  value={noteForm.title}
-                  onChange={(e) =>
-                    setNoteForm((f) => ({ ...f, title: e.target.value }))
-                  }
-                  placeholder="e.g. Routine examination"
+      <PatientHeader patient={patient} active="Clinical notes" portal={portal} />
+      <div className="content-grid wide-left" key={patient.slug}>
+        <Card>
+          <SectionHead title="Note history" action={`${notes.length} entries`} />
+          {!portal && (
+            <div className="note-form" style={{ marginBottom: 16 }}>
+              {noteError && <Notice tone="danger">{noteError}</Notice>}
+              {noteSaved && <Notice tone="success">Note recorded.</Notice>}
+              <Field
+                label="Title *"
+                value={noteForm.title}
+                onChange={(e) => setNoteForm((value) => ({ ...value, title: e.target.value }))}
+                placeholder="e.g. Routine examination"
+              />
+              <label className="field">
+                <span>Clinical findings *</span>
+                <textarea
+                  value={noteForm.findings}
+                  onChange={(e) => setNoteForm((value) => ({ ...value, findings: e.target.value }))}
+                  placeholder="Describe what you examined and found."
                 />
-                <label className="field">
-                  <span>Clinical findings *</span>
-                  <textarea
-                    value={noteForm.findings}
-                    onChange={(e) =>
-                      setNoteForm((f) => ({ ...f, findings: e.target.value }))
-                    }
-                    placeholder="Describe what you examined and found."
-                  />
-                </label>
-                <label className="field">
-                  <span>Plan</span>
-                  <textarea
-                    value={noteForm.plan}
-                    onChange={(e) =>
-                      setNoteForm((f) => ({ ...f, plan: e.target.value }))
-                    }
-                    placeholder="Treatment plan."
-                  />
-                </label>
-                <div className="form-actions">
-                  <Button
-                    disabled={!noteForm.title.trim() || !noteForm.findings.trim() || savingNote}
-                    onClick={saveNote}
-                  >
-                    <Check size={16} /> {savingNote ? "Saving…" : "Record note"}
-                  </Button>
-                </div>
+              </label>
+              <label className="field">
+                <span>Plan</span>
+                <textarea
+                  value={noteForm.plan}
+                  onChange={(e) => setNoteForm((value) => ({ ...value, plan: e.target.value }))}
+                  placeholder="Treatment plan."
+                />
+              </label>
+              <div className="form-actions">
+                <Button disabled={!noteForm.title.trim() || !noteForm.findings.trim() || savingNote} onClick={saveNote}>
+                  <Check size={16} /> {savingNote ? "Saving…" : "Record note"}
+                </Button>
               </div>
-            )}
+            </div>
+          )}
+          {notes.length === 0 ? (
+            <Notice tone="info">{portal ? "No clinical notes have been published to your portal yet." : "No clinical notes are recorded for this patient yet."}</Notice>
+          ) : (
             <div className="note-list">
-              {notes.map((note) => (
-                <article className="note-entry" key={`${note.date}-${note.title}`}>
+              {notes.map((note, index) => (
+                <article className="note-entry" key={`${note.date}-${note.title}-${index}`}>
                   <header className="note-head">
                     <strong>{note.date}</strong>
                     <small>{note.clinician}</small>
@@ -1607,53 +1584,34 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                   </header>
                   <h3 className="note-title">{note.title}</h3>
                   <p className="body-copy">{note.findings}</p>
-                  <p className="note-plan">
-                    <span>Plan</span> {note.plan}
-                  </p>
+                  <p className="note-plan"><span>Plan</span> {note.plan}</p>
                 </article>
               ))}
             </div>
-
+          )}
+        </Card>
+        <div className="stack">
+          <Card>
+            <SectionHead title="Clinical context" />
+            <Info label="Primary clinician" value={patient.clinician} />
+            <Info label="Last recorded visit" value={patient.lastVisit} />
+            <h3>Allergy alert</h3>
+            <p>{patient.allergies.length ? patient.allergies.map((item) => item.agent + " · " + item.reaction).join("; ") : "No allergy data available in this view."}</p>
           </Card>
-          <div className="stack">
+          {portal ? (
             <Card>
-              <SectionHead title="Active problem list" />
-              <p>
-                <Badge tone="red">Active</Badge> Dental caries · tooth 16
-              </p>
-              <p>
-                <Badge tone="amber">Monitor</Badge> Localized gingivitis
-              </p>
-              <hr />
-              <Info label="Last examination" value="24 Sep 2026" />
-              <Info label="Primary clinician" value={patient.clinician} />
+              <SectionHead title="Questions about a note" />
+              <p className="body-copy">Raise any questions about these notes at your next appointment so your clinician can review them with you.</p>
+              <Link to="/my/appointments" className="btn btn-secondary wide"><CalendarDays size={16} /> See my appointments</Link>
             </Card>
-            {portal ? (
-              <Card>
-                <SectionHead title="Questions about a note" />
-                <p className="body-copy">
-                  These are the notes your clinician wrote at each visit. If
-                  anything reads incorrectly, raise it at your next appointment
-                  and it will be reviewed against the examination.
-                </p>
-                <Link to="/my/appointments" className="btn btn-secondary wide">
-                    <CalendarDays size={16} /> See my appointments</Link>
-              </Card>
-            ) : (
-              <Card>
-                <SectionHead title="Recording a new note" />
-                <p className="body-copy">
-                  Notes are written from the diagnosis form and cannot be edited
-                  once filed. Add the tooth number and what you examined exactly
-                  as found.
-                </p>
-                <Link to={`/patients/${patient.slug}/diagnosis`} className="btn btn-secondary wide">
-                    <Check size={16} /> Open diagnosis form</Link>
-              </Card>
-            )}
-          </div>
+          ) : (
+            <Card>
+              <SectionHead title="Clinical record" />
+              <p className="body-copy">Record findings after confirming the patient's identity and reviewing the available medical history.</p>
+            </Card>
+          )}
         </div>
-      )}
+      </div>
     </>
   )
 }
