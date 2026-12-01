@@ -859,6 +859,8 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
   const patient = portal ? portalPatient : routePatient
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [savingPatient, setSavingPatient] = useState(false)
+  const [patientError, setPatientError] = useState("")
   const [draft, setDraft] = useState({
     name: patient?.name ?? "",
     phone: patient?.phone ?? "",
@@ -908,6 +910,7 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
           )
         }
       />
+      {patientError && <Notice tone="danger">{patientError}</Notice>}
       {saved && (
         <Notice tone="success">Patient details saved.</Notice>
       )}
@@ -959,21 +962,30 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                updatePatient(patient.slug, {
-                  name: draft.name.trim() || patient.name,
-                  fullName: draft.name.trim() || patient.fullName,
-                  phone: draft.phone.trim() || patient.phone,
-                  email: draft.email.trim() || patient.email,
-                  address: draft.address.trim() || patient.address,
-                  clinician: draft.clinician,
-                  status: draft.status,
-                })
-                setEditing(false)
-                setSaved(true)
+              disabled={savingPatient}
+              onClick={async () => {
+                setSavingPatient(true)
+                setPatientError("")
+                try {
+                  await updatePatient(patient.slug, {
+                    name: draft.name.trim() || patient.name,
+                    fullName: draft.name.trim() || patient.fullName,
+                    phone: draft.phone.trim() || patient.phone,
+                    email: draft.email.trim() || patient.email,
+                    address: draft.address.trim() || patient.address,
+                    clinician: draft.clinician,
+                    status: draft.status,
+                  })
+                  setEditing(false)
+                  setSaved(true)
+                } catch (error) {
+                  setPatientError(error instanceof Error ? error.message : "Patient update failed.")
+                } finally {
+                  setSavingPatient(false)
+                }
               }}
             >
-              <Check size={16} /> Save changes
+              <Check size={16} /> {savingPatient ? "Saving…" : "Save changes"}
             </Button>
           </div>
         </Card>
