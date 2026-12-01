@@ -101,8 +101,9 @@ clients do not have direct invoice or payment mutation grants.
 
 ## CI
 
-GitHub Actions runs `npm ci`, `npm run test` and `npm run build` for pull
-requests targeting `main`. Supabase migration invariants are maintained under
+GitHub Actions runs `npm ci`, `npm run test` and `npm run build` for pushes to
+`main`, `redesign-clean-professional` and `backend-hardening`, plus pull requests
+targeting `main` and `redesign-clean-professional`. Supabase migration invariants are maintained under
 `supabase/tests`.
 
 ## Demo mode
