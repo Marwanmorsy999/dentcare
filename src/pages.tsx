@@ -3635,6 +3635,7 @@ export function AdministratorSettings() {
 
 type Prescription = {
   id: string
+  patientSlug?: string
   patientName: string
   medication: string
   dosage: string
@@ -3646,87 +3647,91 @@ type Prescription = {
 }
 
 const PRESCRIPTIONS_KEY = "dentcare-prescriptions"
-
 function loadPrescriptions(): Prescription[] {
-  try {
-    return JSON.parse(localStorage.getItem(PRESCRIPTIONS_KEY) ?? "[]")
-  } catch {
-    return []
-  }
+  if (isSupabaseConfigured) return []
+  try { return JSON.parse(localStorage.getItem(PRESCRIPTIONS_KEY) ?? "[]") }
+  catch { return [] }
 }
 
 export function Prescriptions() {
   const navigate = useNavigate()
+  const outlet = useOutletContext<{ role?: string }>()
+  const canIssue = !isSupabaseConfigured || ["admin", "dentist"].includes(outlet?.role ?? "")
+  const practice = usePractice()
   const [items, setItems] = useState<Prescription[]>(loadPrescriptions)
   const [form, setForm] = useState({
-    patientName: "",
+    patientSlug: "",
     medication: "",
     dosage: "",
     frequency: "Once daily",
     duration: "7 days",
     notes: "",
-    clinician: "Dr Mohamed Tareq",
+    clinician: practice.clinicians[0] ?? "",
   })
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
     let cancelled = false
-    supabase
-      .from("prescriptions")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
-        if (cancelled || !Array.isArray(data)) return
-        const mapped: Prescription[] = data.map((row: any) => ({
+    async function load() {
+      try {
+        const { data } = await supabase.from("prescriptions").select("*").order("created_at", { ascending: false })
+        if (!Array.isArray(data)) throw new Error("Prescriptions could not be loaded.")
+        if (!cancelled) setItems(data.map((row: any) => ({
           id: row.id,
+          patientSlug: row.patient_slug ?? undefined,
           patientName: row.patient_name,
           medication: row.medication,
           dosage: row.dosage,
-          frequency: row.frequency,
-          duration: row.duration,
-          notes: row.notes,
-          clinician: row.clinician,
-          date: row.date,
-        }))
-        setItems(mapped)
-      })
-    return () => {
-      cancelled = true
+          frequency: row.frequency ?? "",
+          duration: row.duration ?? "",
+          notes: row.notes ?? "",
+          clinician: row.clinician ?? "",
+          date: row.date ?? "",
+        })))
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Prescriptions could not be loaded.")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
+    void load()
+    return () => { cancelled = true }
   }, [])
 
-  function setField(key: keyof typeof form) {
-    return (value: string) => setForm((prev) => ({ ...prev, [key]: value }))
+  function setField(key: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function issue() {
-    if (!form.patientName.trim() || !form.medication.trim() || !form.dosage.trim()) {
+  async function issue() {
+    const patient = patients.find((item) => item.slug === form.patientSlug)
+    if (!patient || !form.medication.trim() || !form.dosage.trim()) {
+      setError("Choose a patient and enter medication and dosage.")
       return
     }
+    setError("")
+    setSaved(false)
+    setSaving(true)
     const next: Prescription = {
-      id: `RX-${Date.now()}`,
-      patientName: form.patientName.trim(),
+      id: "RX-" + crypto.randomUUID(),
+      patientSlug: patient.slug,
+      patientName: patient.name,
       medication: form.medication.trim(),
       dosage: form.dosage.trim(),
       frequency: form.frequency,
       duration: form.duration,
       notes: form.notes.trim(),
       clinician: form.clinician,
-      date: new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
+      date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
     }
-    const updated = [next, ...items]
-    setItems(updated)
-    localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify(updated))
-    if (isSupabaseConfigured) {
-      supabase
-        .from("prescriptions")
-        .insert({
+    try {
+      if (isSupabaseConfigured) {
+        await supabase.from("prescriptions").insert({
           id: next.id,
+          patient_slug: next.patientSlug,
           patient_name: next.patientName,
           medication: next.medication,
           dosage: next.dosage,
@@ -3736,171 +3741,103 @@ export function Prescriptions() {
           clinician: next.clinician,
           date: next.date,
         })
-        .then(() => undefined)
-        .catch(() => undefined)
+      } else {
+        localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify([next, ...items]))
+      }
+      setItems((current) => [next, ...current])
+      setForm((current) => ({ ...current, patientSlug: "", medication: "", dosage: "", notes: "" }))
+      setSaved(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Prescription could not be saved.")
+    } finally {
+      setSaving(false)
     }
-    setForm({
-      patientName: "",
-      medication: "",
-      dosage: "",
-      frequency: "Once daily",
-      duration: "7 days",
-      notes: "",
-      clinician: form.clinician,
-    })
-    setSaved(true)
   }
 
-  function remove(id: string) {
-    const updated = items.filter((item) => item.id !== id)
-    setItems(updated)
-    localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify(updated))
-    if (isSupabaseConfigured) {
-      supabase.from("prescriptions").delete().eq("id", id).then(() => undefined).catch(() => undefined)
+  async function remove(id: string) {
+    setError("")
+    try {
+      if (isSupabaseConfigured) await supabase.from("prescriptions").delete().eq("id", id)
+      const updated = items.filter((item) => item.id !== id)
+      if (!isSupabaseConfigured) localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify(updated))
+      setItems(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Prescription could not be removed.")
     }
   }
 
   function download(item: Prescription) {
-    downloadTextFile(
-      `${item.id}.txt`,
-      [
-        "DentCare · Prescription",
-        `Reference: ${item.id}`,
-        `Date: ${item.date}`,
-        `Patient: ${item.patientName}`,
-        `Clinician: ${item.clinician}`,
-        "",
-        `Medication: ${item.medication}`,
-        `Dosage: ${item.dosage}`,
-        `Frequency: ${item.frequency}`,
-        `Duration: ${item.duration}`,
-        "",
-        `Notes: ${item.notes || "None"}`,
-      ].join("\n"),
-    )
+    downloadTextFile(`${item.id}.txt`, [
+      "DentCare · Prescription",
+      `Reference: ${item.id}`,
+      `Date: ${item.date}`,
+      `Patient: ${item.patientName}`,
+      `Clinician: ${item.clinician}`,
+      "",
+      `Medication: ${item.medication}`,
+      `Dosage: ${item.dosage}`,
+      `Frequency: ${item.frequency}`,
+      `Duration: ${item.duration}`,
+      "",
+      `Notes: ${item.notes || "None"}`,
+    ].join("\n"))
   }
 
   return (
     <>
-      <PageTitle
-        title="Prescriptions"
-        subtitle="Prescriptions / Issue and review medication"
-        action={
-          <Button variant="secondary" onClick={() => navigate("/patients")}>
-            <Users size={16} /> Patients
-          </Button>
-        }
-      />
-      {saved && (
-        <Notice tone="success">Prescription issued and saved.</Notice>
-      )}
-      <div className="content-grid wide-left">
+      <PageTitle title="Prescriptions" subtitle="Prescriptions / Issue and review medication" action={<Button variant="secondary" onClick={() => navigate("/patients")}><Users size={16} /> Patients</Button>} />
+      {error && <Notice tone="danger">{error}</Notice>}
+      {saved && <Notice tone="success">Prescription saved to the patient record.</Notice>}
+      {canIssue ? (
         <Card>
           <SectionHead title="Issue prescription" />
           <div className="form-grid">
-            <Field
-              label="Patient name *"
-              value={form.patientName}
-              onChange={(e) => setField("patientName")(e.target.value)}
-              placeholder="e.g. Ahmed Ali"
-            />
-            <Field
-              label="Medication *"
-              value={form.medication}
-              onChange={(e) => setField("medication")(e.target.value)}
-              placeholder="e.g. Amoxicillin"
-            />
-            <Field
-              label="Dosage *"
-              value={form.dosage}
-              onChange={(e) => setField("dosage")(e.target.value)}
-              placeholder="e.g. 500 mg"
-            />
-            <SelectField
-              label="Frequency"
-              value={form.frequency}
-              onChange={(e) => setField("frequency")(e.target.value)}
-            >
-              <option>Once daily</option>
-              <option>Twice daily</option>
-              <option>Three times daily</option>
-              <option>As required</option>
+            <SelectField label="Patient *" value={form.patientSlug} onChange={(e) => setField("patientSlug", e.target.value)}>
+              <option value="">Select a patient</option>
+              {patients.map((patient) => <option key={patient.slug} value={patient.slug}>{patient.name} · {patient.id}</option>)}
             </SelectField>
-            <SelectField
-              label="Duration"
-              value={form.duration}
-              onChange={(e) => setField("duration")(e.target.value)}
-            >
-              <option>3 days</option>
-              <option>5 days</option>
-              <option>7 days</option>
-              <option>14 days</option>
-              <option>Ongoing</option>
+            <Field label="Medication *" value={form.medication} onChange={(e) => setField("medication", e.target.value)} placeholder="Medication name" />
+            <Field label="Dosage *" value={form.dosage} onChange={(e) => setField("dosage", e.target.value)} placeholder="e.g. 500 mg" />
+            <SelectField label="Frequency" value={form.frequency} onChange={(e) => setField("frequency", e.target.value)}>
+              <option>Once daily</option><option>Twice daily</option><option>Three times daily</option><option>As required</option>
             </SelectField>
-            <SelectField
-              label="Clinician"
-              value={form.clinician}
-              onChange={(e) => setField("clinician")(e.target.value)}
-            >
-              <option>Dr Mohamed Tareq</option>
+            <SelectField label="Duration" value={form.duration} onChange={(e) => setField("duration", e.target.value)}>
+              <option>3 days</option><option>5 days</option><option>7 days</option><option>14 days</option><option>Ongoing</option>
+            </SelectField>
+            <SelectField label="Clinician" value={form.clinician} onChange={(e) => setField("clinician", e.target.value)}>
+              {practice.clinicians.map((name) => <option key={name}>{name}</option>)}
             </SelectField>
           </div>
-          <label className="field">
-            <span>Notes</span>
-            <textarea
-              value={form.notes}
-              onChange={(e) => setField("notes")(e.target.value)}
-              placeholder="Special instructions, allergies, etc."
-            />
-          </label>
+          <label className="field"><span>Notes</span><textarea value={form.notes} onChange={(e) => setField("notes", e.target.value)} placeholder="Special instructions." /></label>
           <div className="form-actions">
-            <Button
-              disabled={!form.patientName.trim() || !form.medication.trim() || !form.dosage.trim()}
-              onClick={issue}
-            >
-              <Check size={16} /> Issue prescription
-            </Button>
+            <Button disabled={saving || !form.patientSlug || !form.medication.trim() || !form.dosage.trim()} onClick={() => void issue()}><Check size={16} /> {saving ? "Saving…" : "Issue prescription"}</Button>
           </div>
         </Card>
-        <Card>
-          <SectionHead title="Issued prescriptions" action={`${items.length} total`} />
-          {items.length === 0 ? (
-            <Notice tone="info">
-              No prescriptions issued yet. Use the form to create one.
-            </Notice>
-          ) : (
+      ) : <Notice tone="info">Prescription issue and edit permissions are restricted to dentists and administrators.</Notice>}
+      <Card>
+        <SectionHead title="Issued prescriptions" action={`${items.length} total`} />
+        {loading ? <Notice tone="info">Loading prescriptions…</Notice> :
+          items.length === 0 ? <Notice tone="info">No prescriptions have been issued.</Notice> : (
             <div className="audit-list">
               {items.map((item) => (
                 <article key={item.id}>
-                  <div className="audit-icon">
-                    <FileText size={17} />
-                  </div>
+                  <div className="audit-icon"><FileText size={17} /></div>
                   <div>
                     <strong>{item.medication} · {item.dosage}</strong>
-                    <span>
-                      {item.patientName} · {item.frequency} · {item.duration}
-                    </span>
-                    <small>
-                      {item.clinician} · {item.date}
-                    </small>
-                    {item.notes && (
-                      <small className="body-copy">{item.notes}</small>
-                    )}
+                    <span>{item.patientName} · {item.frequency} · {item.duration}</span>
+                    <small>{item.clinician} · {item.date}</small>
+                    {item.notes && <small className="body-copy">{item.notes}</small>}
                   </div>
                   <div className="form-actions" style={{ marginTop: 0 }}>
-                    <Button variant="secondary" onClick={() => download(item)}>
-                      <Download size={16} /> Download
-                    </Button>
-                    <Button variant="ghost" onClick={() => remove(item.id)}>
-                      Remove
-                    </Button>
+                    <Button variant="secondary" onClick={() => download(item)}><Download size={16} /> Download</Button>
+                    {canIssue && <Button variant="ghost" onClick={() => void remove(item.id)}>Remove</Button>}
                   </div>
                 </article>
               ))}
             </div>
-          )}
-        </Card>
-      </div>
+          )
+        }
+      </Card>
     </>
   )
 }
