@@ -1234,7 +1234,7 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
             patient_slug: patient!.slug,
             chart_data: getStatusChart(),
             updated_at: new Date().toISOString(),
-          }).catch((error) => {
+          }, { onConflict: "patient_slug" }).catch((error) => {
             setChartError(error instanceof Error ? error.message : "Dental chart could not be saved.")
           })
         }, 800)
