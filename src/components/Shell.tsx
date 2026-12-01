@@ -254,7 +254,13 @@ export function AppShell() {
         value === "patient" ? "patient" :
         value === "hygienist" ? "hygienist" : "dentist"
       try {
-        await Promise.all([refreshPatients(), refreshAppointments(), refreshPractice()])
+        const refreshTasks: Promise<unknown>[] = [
+          refreshPatients({ includeMedicalData: mapped !== "receptionist" }),
+          refreshAppointments(),
+        ]
+        // Portal accounts do not have access to staff-only practice settings.
+        if (mapped !== "patient") refreshTasks.push(refreshPractice())
+        await Promise.all(refreshTasks)
       } catch (error) {
         if (!cancelled) setAuthError(error instanceof Error ? error.message : "Workspace records could not be loaded.")
       }
