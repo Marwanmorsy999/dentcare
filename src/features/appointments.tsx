@@ -150,7 +150,7 @@ export function AppointmentForm({
       location: v.location,
       notes: v.notes.trim() || undefined,
     }
-    try {
+    setSaving(true)\n    try {
       if (editingId) {
         const updated = await updateAppointment(editingId, acceptsRequest ? { ...base, status: "Scheduled" } : base)
         onSaved(updated, "updated")
