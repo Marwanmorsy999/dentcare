@@ -2190,6 +2190,8 @@ export function CreateTreatmentPlan() {
 export function RegisterPatient() {
   const [valid, setValid] = useState(false)
   const [registered, setRegistered] = useState<Patient | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState("")
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -2214,6 +2216,7 @@ export function RegisterPatient() {
         Complete required fields (*) and confirm consent before creating the
         patient record. Fictional new registration.
       </Notice>
+      {saveError && <Notice tone="danger">{saveError}</Notice>}
       {registered && (
         <Notice tone="success">
           {registered.name} ({registered.id}) is on the register.{" "}
@@ -2315,10 +2318,12 @@ export function RegisterPatient() {
               Cancel
             </Button>
             <Button
-              disabled={!valid}
-              onClick={() => {
-                setRegistered(
-                  registerPatient({
+              disabled={!valid || saving || !form.firstName.trim() || !form.lastName.trim() || !form.dob || !form.email.includes("@") || !form.phone.trim() || !form.address.trim() || !form.postcode.trim()}
+              onClick={async () => {
+                setSaving(true)
+                setSaveError("")
+                try {
+                  const result = await registerPatient({
                     name: `${form.firstName} ${form.lastName}`,
                     dob: dobFromIso(form.dob),
                     gender: form.sex,
@@ -2326,11 +2331,16 @@ export function RegisterPatient() {
                     email: form.email,
                     phone: form.phone,
                     clinician: "Not yet assigned",
-                  }),
-                )
+                  })
+                  setRegistered(result)
+                } catch (error) {
+                  setSaveError(error instanceof Error ? error.message : "Could not register this patient.")
+                } finally {
+                  setSaving(false)
+                }
               }}
             >
-              <Check size={16} /> Register patient
+              <Check size={16} /> {saving ? "Saving…" : "Register patient"}
             </Button>
           </div>
           {valid && (
