@@ -2501,7 +2501,7 @@ export function ManageUsers() {
           id: row.id,
           name: row.name,
           email: row.email,
-          role: row.role,
+          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
           access: row.access,
           status: row.status,
           secureSignIn: row.secure_sign_in ?? row.secureSignIn ?? true,
