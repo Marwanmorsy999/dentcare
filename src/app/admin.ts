@@ -1,3 +1,4 @@
+import { isSupabaseConfigured, supabase } from "../lib/supabase"
 export const ADMIN_USERS_KEY = "dentcare-admin-users"
 export const ADMIN_AUDIT_KEY = "dentcare-admin-audit"
 export const ADMIN_SETTINGS_KEY = "dentcare-admin-settings"
@@ -156,13 +157,21 @@ export function loadAuditEvents() {
 export function appendAuditEvent(event: Omit<AuditEvent, "id" | "at">) {
   const next: AuditEvent = {
     ...event,
-    id: `audit-${Date.now()}`,
+    id: `audit-${crypto.randomUUID()}`,
     at: new Date().toISOString(),
   }
-  localStorage.setItem(
-    ADMIN_AUDIT_KEY,
-    JSON.stringify([next, ...loadAuditEvents()]),
-  )
+  if (isSupabaseConfigured) {
+    void supabase.rpc("append_audit_event", {
+      p_id: next.id,
+      p_action: next.action,
+      p_target: next.target,
+      p_detail: next.detail,
+    }).then(() => notifyAdminDataChanged()).catch((error) => {
+      console.error("Could not append administrator audit event", error)
+    })
+    return next
+  }
+  localStorage.setItem(ADMIN_AUDIT_KEY, JSON.stringify([next, ...loadAuditEvents()]))
   notifyAdminDataChanged()
   return next
 }
@@ -174,7 +183,18 @@ export function loadAdminSettings() {
   }
 }
 
-export function saveAdminSettings(settings: AdminSettings) {
-  localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings))
+export async function refreshAdminSettings() {
+  if (!isSupabaseConfigured) return loadAdminSettings()
+  const { data } = await supabase.from("admin_settings").select("data").limit(1)
+  const row = Array.isArray(data) ? data[0] : null
+  return { ...defaultAdminSettings, ...(row?.data ?? {}) }
+}
+
+export async function saveAdminSettings(settings: AdminSettings) {
+  if (isSupabaseConfigured) {
+    await supabase.from("admin_settings").upsert({ id: true, data: settings })
+  } else {
+    localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings))
+  }
   notifyAdminDataChanged()
 }
