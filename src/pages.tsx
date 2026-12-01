@@ -1790,342 +1790,205 @@ function ProcedureTable({ patient = false }: { patient?: boolean }) {
 }
 export function TreatmentPlan() {
   const navigate = useNavigate()
-  const [saved, setSaved] = useState(false)
-  const [savedPlans, setSavedPlans] = useState<any[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
-    } catch {
-      return []
-    }
-  })
   const patient = usePatientContext()
-
+  const [plans, setPlans] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
   useEffect(() => {
-    if (!isSupabaseConfigured) return
+    if (!patient) { setLoading(false); return }
     let cancelled = false
-    supabase
-      .from("treatment_plans")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
-        if (cancelled || !Array.isArray(data)) return
-        setSavedPlans(data)
-      })
-    return () => {
-      cancelled = true
+    async function loadPlans() {
+      try {
+        if (isSupabaseConfigured) {
+          const { data } = await supabase.from("treatment_plans").select("*")
+            .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
+          if (!Array.isArray(data)) throw new Error("Treatment plans could not be loaded.")
+          if (!cancelled) setPlans(data)
+        } else {
+          const data = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
+          if (!cancelled) setPlans(data.filter((item: any) => item.patient_slug === patient!.slug))
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Treatment plans could not be loaded.")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
-  }, [])
+    void loadPlans()
+    return () => { cancelled = true }
+  }, [patient?.slug])
 
-  function exportPlan() {
-    if (!patient) {
-      return
-    }
-    downloadTextFile(
-      `treatment-plan-${patient.id}.txt`,
-      [
-        `Treatment plan: ${patient.name} (${patient.id})`,
-        `Composite restoration (tooth 16): ${money(180.00)}`,
-        `Restoration polish (tooth 26): ${money(40.00)}`,
-        `Scale and oral hygiene instruction: ${money(90.00)}`,
-        `Endodontic review (tooth 36): ${money(60.00)}`,
-        `Estimated total: ${money(370.00)}`,
-      ].join("\n"),
-    )
-    setSaved(true)
-  }
-
-  if (!patient) {
-    return <NoPatientSelected purpose="treatment plans" />
-  }
-  if (!patient.populated) {
-    return (
-      <>
-        <PageTitle
-          title="Treatment plan"
-          subtitle={`Patients / ${patient.name} / No plan on record`}
-        />
-        <PatientHeader patient={patient} active="Treatment plan" />
-        <EmptyRecord
-          patient={patient}
-          area="Treatment plan"
-          actionTo={`/patients/${patient.slug}/diagnosis`}
-          actionLabel="Record a diagnosis first"
-        />
-      </>
-    )
-  }
-
+  if (!patient) return <NoPatientSelected purpose="treatment plans" />
   return (
     <>
       <PageTitle
-        title="Treatment plan"
-        subtitle={`Patients / ${patient.name} / Plan TP-2026-084`}
-        action={
-          <div className="actions">
-            <Button variant="secondary" onClick={exportPlan}>
-              <Download size={16} /> Export plan
-            </Button>
-            <Button onClick={() => navigate("/treatment-plans/new")}>
-              <Plus size={16} /> Add procedure
-            </Button>
-          </div>
-        }
+        title="Treatment plans"
+        subtitle={`Patients / ${patient.name} / Care plans`}
+        action={<Button onClick={() => navigate("/treatment-plans/new")}><Plus size={16} /> Create plan</Button>}
       />
-      {saved && (
-        <Notice tone="success">Plan export generated successfully.</Notice>
-      )}
       <PatientHeader patient={patient} active="Treatment plan" />
-      {savedPlans.length > 0 && (
-        <Card className="saved-plans-card">
-          <SectionHead title="Saved plans" action={`${savedPlans.length} total`} />
-          <div className="audit-list">
-            {savedPlans
-              .filter((p: any) => !patient || p.patient_slug === patient.slug)
-              .map((p: any) => (
-                <article key={p.id}>
-                  <div className="audit-icon">
-                    <ClipboardList size={17} />
+      {error && <Notice tone="danger">{error}</Notice>}
+      {loading ? <Notice tone="info">Loading treatment plans…</Notice> :
+        plans.length === 0 ? (
+          <Card>
+            <SectionHead title="No treatment plans recorded" />
+            <p className="body-copy">Create a plan after documenting the patient's assessment and discussing the proposed care.</p>
+            <Button onClick={() => navigate("/treatment-plans/new")}><Plus size={16} /> Create first plan</Button>
+          </Card>
+        ) : (
+          <div className="stack">
+            {plans.map((plan: any) => {
+              const detail = plan.data ?? {}
+              const items = Array.isArray(detail.procedures) ? detail.procedures : []
+              const fees = Array.isArray(detail.fees) ? detail.fees : []
+              return (
+                <Card key={plan.id}>
+                  <SectionHead title={plan.title} action={plan.status} />
+                  <div className="detail-grid">
+                    <Info label="Plan reference" value={plan.id} />
+                    <Info label="Estimated total" value={money(Number(plan.total ?? 0))} />
+                    <Info label="Responsible clinician" value={detail.clinician ?? "Not recorded"} />
+                    <Info label="Created" value={plan.created_at ? new Date(plan.created_at).toLocaleDateString("en-GB") : "Not recorded"} />
                   </div>
-                  <div>
-                    <strong>{p.title ?? "Treatment plan"}</strong>
-                    <span>
-                      {p.status ?? "Draft"} · {money(p.total ?? 0)}
-                    </span>
-                    <small>{p.created_at ?? p.date ?? ""}</small>
-                  </div>
-                </article>
-              ))}
+                  {items.length > 0 && <ul className="permission-list">
+                    {items.map((item: any, index: number) => (
+                      <li key={index}><Check size={15} /> {item.name} · {item.tooth} · {money(Number(fees[index] ?? 0))}</li>
+                    ))}
+                  </ul>}
+                  {detail.notes && <p className="body-copy">{detail.notes}</p>}
+                </Card>
+              )
+            })}
           </div>
-        </Card>
-      )}
-      <div className="content-grid wide-left" key={patient.slug}>
-        <Card>
-          <SectionHead
-            title="Caries management & preventive care"
-            action="Edit plan"
-            actionTo="/treatment-plans/new"
-          />
-          <div className="status-line">
-            <Badge tone="amber">16 · Dental caries</Badge>
-            <Badge tone="amber">Localized gingivitis</Badge>
-            <Badge tone="green">Patient accepted</Badge>
-          </div>
-          <ProcedureTable />
-          <small>
-            Created 24 Sep 2026 · Dr Mohamed Tareq · Consent recorded · GRP —
-            Amounts are shown in the practice currency.
-          </small>
-        </Card>
-        <PlanSummary />
-      </div>
+        )
+      }
     </>
-  )
-}
-function PlanSummary() {
-  const navigate = useNavigate()
-
-  return (
-    <Card>
-      <SectionHead title="Plan summary" />
-      <Info label="Total estimated cost" value={money(370.00)} />
-      <Info label="Paid to date" value={money(0.00)} />
-      <Info label="Estimated balance" value={money(370.00)} />
-      <hr />
-      <h3>Follow-up scheduling</h3>
-      <p>
-        <CalendarDays size={16} /> <strong>22 Oct 2026 · 09:30–10:00</strong>
-      </p>
-      <small>Endodontic review · Dr Mohamed Tareq</small>
-      <Button
-        variant="secondary"
-        className="wide"
-        onClick={() => navigate("/appointments/manage")}
-      >
-        Schedule planned visits
-      </Button>
-      <Notice tone="info">
-        <strong>Next session · Today, 09:30</strong>
-        <br />
-        Composite restoration · tooth 16
-      </Notice>
-    </Card>
   )
 }
 
 export function CreateTreatmentPlan() {
   const navigate = useNavigate()
   const patient = usePatientContext()
-  const [draftProcedures, setDraftProcedures] = useState(() =>
-    patient?.populated
-      ? procedures.map((p) => ({ name: p[0], tooth: p[1] }))
-      : [],
-  )
-  const [fees, setFees] = useState(() =>
-    patient?.populated ? [180, 40, 90, 60] : [],
-  )
-  const total = fees.reduce((a, b) => a + b, 0)
+  const practice = usePractice()
+  const [title, setTitle] = useState("")
+  const [planStatus, setPlanStatus] = useState<"Draft" | "Proposed" | "Accepted">("Draft")
+  const [clinician, setClinician] = useState(patient?.clinician ?? "")
+  const [draftProcedures, setDraftProcedures] = useState<{ name: string; tooth: string }[]>([])
+  const [fees, setFees] = useState<number[]>([])
   const [consent, setConsent] = useState("Not yet discussed")
-  const [savedDraft, setSavedDraft] = useState(false)
+  const [notes, setNotes] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const [saved, setSaved] = useState(false)
+  const total = fees.reduce((sum, fee) => sum + (Number.isFinite(fee) ? fee : 0), 0)
 
   function addProcedure() {
-    setDraftProcedures((prev) => [
-      ...prev,
-      { name: "New custom procedure", tooth: "TBD" },
-    ])
-    setFees((prev) => [...prev, 50])
+    setDraftProcedures((current) => [...current, { name: "", tooth: "" }])
+    setFees((current) => [...current, 0])
+  }
+  function updateProcedure(index: number, patch: Partial<{ name: string; tooth: string }>) {
+    setDraftProcedures((current) => current.map((item, i) => i === index ? { ...item, ...patch } : item))
+  }
+  function removeProcedure(index: number) {
+    setDraftProcedures((current) => current.filter((_, i) => i !== index))
+    setFees((current) => current.filter((_, i) => i !== index))
   }
 
-  if (!patient) {
-    return <NoPatientSelected purpose="new treatment plan" />
+  async function savePlan(navigateAfterSave: boolean) {
+    setError("")
+    setSaved(false)
+    if (!patient) { setError("Select a patient first."); return }
+    if (!title.trim()) { setError("Enter a plan title."); return }
+    if (draftProcedures.length === 0 || draftProcedures.some((item, i) => !item.name.trim() || !item.tooth.trim() || !Number.isFinite(fees[i]) || fees[i] < 0)) {
+      setError("Add at least one procedure with a name, tooth/area, and a valid fee.")
+      return
+    }
+    if (planStatus === "Accepted" && consent !== "Patient accepted") {
+      setError("Record patient acceptance before marking this plan as accepted.")
+      return
+    }
+    setSaving(true)
+    const id = "TP-" + crypto.randomUUID()
+    const payload = {
+      id,
+      patient_slug: patient.slug,
+      title: title.trim(),
+      total,
+      status: planStatus,
+      data: {
+        procedures: draftProcedures,
+        fees,
+        consent,
+        notes: notes.trim(),
+        clinician: clinician.trim(),
+        currency: practice.currency,
+      },
+    }
+    try {
+      if (isSupabaseConfigured) {
+        await supabase.from("treatment_plans").insert(payload)
+      } else {
+        const current = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
+        localStorage.setItem("dentcare-treatment-plans", JSON.stringify([payload, ...current]))
+      }
+      setSaved(true)
+      if (navigateAfterSave) navigate("/treatment-plans")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Treatment plan could not be saved.")
+    } finally {
+      setSaving(false)
+    }
   }
 
+  if (!patient) return <NoPatientSelected purpose="new treatment plan" />
   return (
     <>
-      <PageTitle
-        title="Create treatment plan"
-        subtitle={`Patients / ${patient.name} / New treatment plan`}
-      />
+      <PageTitle title="Create treatment plan" subtitle={`Patients / ${patient.name} / New treatment plan`} />
       <PatientHeader patient={patient} active="Treatment plan" />
-      {savedDraft && (
-        <Notice tone="success">Draft plan saved locally in this demo.</Notice>
-      )}
+      {saved && <Notice tone="success">Treatment plan saved.</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
       <div className="content-grid wide-left" key={patient.slug}>
         <Card>
           <SectionHead title="Plan details" />
-          <Field
-            label="Plan title *"
-            defaultValue={
-              patient.populated
-                ? "Caries management & preventive care"
-                : "New plan title"
-            }
-          />
+          <Field label="Plan title *" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Preventive and restorative care" />
           <div className="form-grid">
-            <SelectField label="Plan status">
-              <option>Draft</option>
-              <option>Proposed</option>
-              <option>Accepted</option>
+            <SelectField label="Plan status" value={planStatus} onChange={(event) => setPlanStatus(event.target.value as "Draft" | "Proposed" | "Accepted")}>
+              <option>Draft</option><option>Proposed</option><option>Accepted</option>
             </SelectField>
-            <SelectField
-              label="Responsible clinician"
-              defaultValue={patient.clinician}
-            >
-              <option>Dr Mohamed Tareq</option>
+            <SelectField label="Responsible clinician" value={clinician} onChange={(event) => setClinician(event.target.value)}>
+              {[...new Set([patient.clinician, ...practice.clinicians].filter(Boolean))].map((name) => <option key={name}>{name}</option>)}
             </SelectField>
           </div>
           <h3>Procedures</h3>
-          {draftProcedures.length === 0 && (
-            <p className="body-copy">
-              No procedures on this draft yet. Add each item, its tooth and fee
-              as the plan is agreed with the patient.
-            </p>
-          )}
-          {draftProcedures.map((p, i) => (
-            <div
-              className="editable-procedure"
-              key={`${p.name}-${p.tooth}-${i}`}
-            >
-              <span>
-                <strong>{p.name}</strong>
-                <small>Tooth {p.tooth}</small>
-              </span>
-              <label>
-                Fee ({usePractice().currency})
-                <input
-                  type="number"
-                  value={fees[i]}
-                  onChange={(e) =>
-                    setFees(
-                      fees.map((f, j) =>
-                        j === i ? Number(e.target.value) : f,
-                      ),
-                    )
-                  }
-                />
+          {draftProcedures.map((item, index) => (
+            <div className="editable-procedure" key={index}>
+              <div className="stack">
+                <Field label="Procedure name *" value={item.name} onChange={(event) => updateProcedure(index, { name: event.target.value })} placeholder="Procedure or treatment" />
+                <Field label="Tooth / area *" value={item.tooth} onChange={(event) => updateProcedure(index, { tooth: event.target.value })} placeholder="e.g. 16 or full mouth" />
+              </div>
+              <label className="field">
+                <span>Fee ({practice.currency})</span>
+                <input type="number" min="0" step="0.01" value={fees[index] ?? 0} onChange={(event) => setFees((current) => current.map((fee, i) => i === index ? Number(event.target.value) : fee))} />
               </label>
+              <Button variant="ghost" onClick={() => removeProcedure(index)}>Remove</Button>
             </div>
           ))}
-          <Button variant="secondary" onClick={addProcedure}>
-            <Plus size={15} /> Add procedure
-          </Button>
+          <Button variant="secondary" onClick={addProcedure}><Plus size={15} /> Add procedure</Button>
           <label className="field">
             <span>Plan notes</span>
-            <textarea
-              defaultValue={
-                patient.populated
-                  ? "Prioritise restoration of tooth 16, with maintenance and preventive care."
-                  : ""
-              }
-              placeholder="Clinical rationale, sequencing and anything the patient should know."
-            />
+            <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Clinical rationale, sequencing, and patient guidance." />
           </label>
         </Card>
         <Card>
           <SectionHead title="Summary" />
-          <div className="total">
-            <span>Estimated total</span>
-            <strong>{money(total)}</strong>
-          </div>
-          <SelectField
-            label="Consent status"
-            value={consent}
-            onChange={(e) => setConsent(e.target.value)}
-          >
-            <option>Not yet discussed</option>
-            <option>Discussed · pending</option>
-            <option>Patient accepted</option>
+          <div className="total"><span>Estimated total</span><strong>{money(total, practice.currency)}</strong></div>
+          <SelectField label="Consent status" value={consent} onChange={(event) => setConsent(event.target.value)}>
+            <option>Not yet discussed</option><option>Discussed · pending</option><option>Patient accepted</option>
           </SelectField>
-          {consent !== "Patient accepted" && (
-            <Notice tone="warning">
-              The plan cannot be marked active until patient consent is
-              recorded.
-            </Notice>
-          )}
-          <SelectField label="Payment category">
-            <option>Self-pay</option>
-            <option>Insurance</option>
-          </SelectField>
+          {consent !== "Patient accepted" && <Notice tone="warning">The plan should not be marked accepted until patient consent is recorded.</Notice>}
           <div className="form-actions">
-            <Button
-             variant="secondary"
-             onClick={() => {
-               setSavedDraft(true)
-               const plan = {
-                 id: `TP-${Date.now()}`,
-                 patient_slug: patient!.slug,
-                 title: "Caries management & preventive care",
-                 total,
-                 status: consent === "Patient accepted" ? "Accepted" : "Draft",
-                 data: { procedures: draftProcedures, fees, consent },
-               }
-               try {
-                 const existing = JSON.parse(
-                   localStorage.getItem("dentcare-treatment-plans") ?? "[]",
-                 )
-                 localStorage.setItem(
-                   "dentcare-treatment-plans",
-                   JSON.stringify([plan, ...existing]),
-                 )
-               } catch {
-                 localStorage.setItem(
-                   "dentcare-treatment-plans",
-                   JSON.stringify([plan]),
-                 )
-               }
-               if (isSupabaseConfigured) {
-                 supabase
-                   .from("treatment_plans")
-                   .insert(plan)
-                   .then(() => undefined)
-                   .catch(() => undefined)
-               }
-             }}
-           >
-             Save draft
-           </Button>
-            <Button onClick={() => navigate("/treatment-plans")}>
-              Create plan
-            </Button>
+            <Button variant="secondary" disabled={saving} onClick={() => void savePlan(false)}>{saving ? "Saving…" : "Save draft"}</Button>
+            <Button disabled={saving} onClick={() => void savePlan(true)}>{saving ? "Saving…" : "Create plan"}</Button>
           </div>
         </Card>
       </div>
