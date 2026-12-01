@@ -1,4 +1,4 @@
-/** Shared billing ledger. Invoices and payments are the source of truth for Billing and Reports. */
+/** Shared billing ledger. Live invoices and payments are written only through atomic Postgres RPCs. */
 import { useSyncExternalStore } from "react"
 import { isSupabaseConfigured, supabase } from "../lib/supabase"
 
@@ -38,15 +38,14 @@ function read(): Ledger {
     return value && Array.isArray(value.invoices) && Array.isArray(value.payments) ? value : empty
   } catch { return empty }
 }
-let ledger = read()
+let ledger: Ledger = isSupabaseConfigured ? empty : read()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(ledger)) } catch { /* keep in memory */ }
+  if (!isSupabaseConfigured) {
+    try { localStorage.setItem(KEY, JSON.stringify(ledger)) } catch { /* browser demo */ }
+  }
   emit()
-}
-const remote = (work: () => PromiseLike<unknown>) => {
-  if (isSupabaseConfigured) Promise.resolve(work()).catch((error) => console.error("Billing sync failed", error))
 }
 const paidFor = (invoiceId: string) => ledger.payments.filter((p) => p.invoiceId === invoiceId).reduce((sum, p) => sum + p.amount, 0)
 export const getBilling = () => ledger
@@ -54,58 +53,140 @@ export function subscribeBilling(listener: () => void) { listeners.add(listener)
 export function useBilling() { return useSyncExternalStore(subscribeBilling, getBilling, getBilling) }
 export const invoicePaid = (invoiceId: string) => paidFor(invoiceId)
 export const invoiceBalance = (invoice: Invoice) => Math.max(0, invoice.total - paidFor(invoice.id))
-export function createInvoice(input: Omit<Invoice, "id" | "number" | "createdAt" | "status">) {
+
+function newId(prefix: string) {
+  return `${prefix}-${crypto.randomUUID()}`
+}
+function mapInvoice(row: any): Invoice {
+  const detail = row.data && typeof row.data === "object" ? row.data : {}
+  return {
+    id: row.id,
+    number: row.number ?? detail.number ?? row.id,
+    patientSlug: row.patient_slug,
+    patientName: detail.patientName ?? "Patient",
+    issuedAt: detail.issuedAt ?? row.created_at?.slice(0, 10) ?? "",
+    dueAt: detail.dueAt ?? row.due_at ?? "",
+    currency: row.currency ?? detail.currency ?? "EGP",
+    lines: Array.isArray(detail.lines) ? detail.lines : [],
+    subtotal: Number(detail.subtotal ?? row.amount ?? 0),
+    discount: Number(detail.discount ?? 0),
+    total: Number(row.amount ?? detail.total ?? 0),
+    status: row.status,
+    notes: detail.notes ?? "",
+    createdAt: row.created_at ?? detail.createdAt ?? "",
+  }
+}
+function mapPayment(row: any): Payment {
+  return {
+    id: row.id,
+    invoiceId: row.invoice_id,
+    amount: Number(row.amount),
+    method: row.method,
+    reference: row.reference ?? "",
+    receivedAt: row.received_at,
+    notes: row.notes ?? "",
+  }
+}
+export async function createInvoice(input: Omit<Invoice, "id" | "number" | "createdAt" | "status">) {
   if (!input.patientSlug || !input.patientName.trim() || !input.lines.length) throw new Error("Choose a patient and add at least one line item.")
   if (input.lines.some((line) => !line.description.trim() || !Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.unitPrice) || line.unitPrice < 0)) throw new Error("Invoice line items are invalid.")
   const subtotal = input.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0)
   if (!Number.isFinite(input.discount) || input.discount < 0 || input.discount > subtotal) throw new Error("Discount must be between zero and the subtotal.")
-  const now = new Date().toISOString()
-  const invoice: Invoice = { ...input, subtotal, total: subtotal - input.discount, id: `INV-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, number: `DC-${new Date().getFullYear()}-${String(ledger.invoices.length + 1).padStart(4,"0")}`, status: "Draft", createdAt: now }
+  const total = subtotal - input.discount
+  const id = newId("INV")
+  const issuedAt = input.issuedAt || new Date().toISOString().slice(0, 10)
+  const dueAt = input.dueAt || issuedAt
+  if (isSupabaseConfigured) {
+    const row = await supabase.rpc<any>("create_invoice", {
+      p_id: id,
+      p_number: "",
+      p_patient_slug: input.patientSlug,
+      p_amount: total,
+      p_data: {
+        patientName: input.patientName,
+        issuedAt,
+        dueAt,
+        currency: input.currency,
+        lines: input.lines,
+        discount: input.discount,
+        notes: input.notes,
+      },
+    })
+    const invoice = mapInvoice(row)
+    ledger = { ...ledger, invoices: [invoice, ...ledger.invoices] }
+    persist()
+    return invoice
+  }
+  const invoice: Invoice = {
+    ...input,
+    issuedAt,
+    dueAt,
+    subtotal,
+    total,
+    id,
+    number: `DEMO-${new Date().getFullYear()}-${String(ledger.invoices.length + 1).padStart(4, "0")}`,
+    status: "Issued",
+    createdAt: new Date().toISOString(),
+  }
   ledger = { ...ledger, invoices: [invoice, ...ledger.invoices] }
   persist()
-  remote(() => supabase.from("invoices").upsert({ id: invoice.id, patient_slug: invoice.patientSlug, amount: invoice.total, status: invoice.status, reference: null, data: invoice }))
   return invoice
 }
-export function updateInvoiceStatus(id: string, status: InvoiceStatus) {
+
+export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
   const invoice = ledger.invoices.find((item) => item.id === id)
   if (!invoice) throw new Error("Invoice not found.")
   if (invoice.status === "Void" && status !== "Void") throw new Error("A void invoice cannot be re-opened.")
   if (status === "Paid" && invoiceBalance(invoice) > 0) throw new Error("Record the outstanding payment before marking this invoice paid.")
+  if (isSupabaseConfigured) {
+    if (status !== "Void") throw new Error("Invoice status is calculated by the billing ledger and cannot be edited directly.")
+    await supabase.rpc("void_invoice", { p_invoice_id: id })
+  }
   ledger = { ...ledger, invoices: ledger.invoices.map((item) => item.id === id ? { ...item, status } : item) }
   persist()
-  const updated = ledger.invoices.find((item) => item.id === id)!
-  remote(() => supabase.from("invoices").update({ status, data: updated }).eq("id", id))
 }
-export function recordPayment(input: Omit<Payment, "id">) {
+export async function recordPayment(input: Omit<Payment, "id">) {
   const invoice = ledger.invoices.find((item) => item.id === input.invoiceId)
   if (!invoice || invoice.status === "Void" || invoice.status === "Draft") throw new Error("Only issued invoices can receive payments.")
   if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Payment amount must be greater than zero.")
-  const balance = invoiceBalance(invoice)
-  if (input.amount > balance + 0.000001) throw new Error("Payment exceeds the outstanding balance.")
-  const payment: Payment = { ...input, id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2,7)}` }
+  if (!["Cash", "Card", "Bank transfer", "Wallet", "Other"].includes(input.method)) throw new Error("Choose a supported payment method.")
+  if (input.amount > invoiceBalance(invoice) + 0.000001) throw new Error("Payment exceeds the outstanding balance.")
+  const id = newId("PAY")
+  if (isSupabaseConfigured) {
+    await supabase.rpc("record_invoice_payment", {
+      p_id: id,
+      p_invoice_id: input.invoiceId,
+      p_amount: input.amount,
+      p_method: input.method,
+      p_reference: input.reference,
+      p_received_at: input.receivedAt,
+      p_notes: input.notes,
+    })
+    await refreshBilling()
+    const saved = ledger.payments.find((payment) => payment.id === id)
+    if (!saved) throw new Error("Payment was submitted, but the updated ledger could not be confirmed. Refresh the page before retrying.")
+    return saved
+  }
+  const payment: Payment = { ...input, id }
   const payments = [payment, ...ledger.payments]
   const totalPaid = payments.filter((p) => p.invoiceId === invoice.id).reduce((sum, p) => sum + p.amount, 0)
   const status: InvoiceStatus = totalPaid >= invoice.total - 0.000001 ? "Paid" : "Partially paid"
   ledger = { invoices: ledger.invoices.map((item) => item.id === invoice.id ? { ...item, status } : item), payments }
   persist()
-  remote(() => supabase.from("payments").insert({ id: payment.id, invoice_id: payment.invoiceId, amount: payment.amount, method: payment.method, reference: payment.reference, received_at: payment.receivedAt, notes: payment.notes }))
-  const updated = ledger.invoices.find((item) => item.id === invoice.id)!
-  remote(() => supabase.from("invoices").update({ status, data: updated }).eq("id", invoice.id))
   return payment
 }
 export async function refreshBilling() {
   if (!isSupabaseConfigured) return
-  try {
-    const [invoiceResult, paymentResult] = await Promise.all([
-      supabase.from("invoices").select("*").order("created_at", { ascending: false }),
-      supabase.from("payments").select("*").order("received_at", { ascending: false }),
-    ])
-    if (Array.isArray(invoiceResult.data)) {
-      const invoices = invoiceResult.data.map((row: any) => row.data as Invoice).filter((item: any) => item?.id && item?.number)
-      const payments = Array.isArray(paymentResult.data) ? paymentResult.data.map((row: any) => ({ id: row.id, invoiceId: row.invoice_id, amount: Number(row.amount), method: row.method, reference: row.reference ?? "", receivedAt: row.received_at, notes: row.notes ?? "" })) as Payment[] : ledger.payments
-      const known = new Set(invoices.map((item) => item.id))
-      ledger = { invoices: [...invoices, ...ledger.invoices.filter((item) => !known.has(item.id))], payments: [...payments, ...ledger.payments.filter((item) => !payments.some((p) => p.id === item.id))] }
-      persist()
-    }
-  } catch (error) { console.error("Could not refresh billing data", error) }
+  const [invoiceResult, paymentResult] = await Promise.all([
+    supabase.from("invoices").select("*").order("created_at", { ascending: false }),
+    supabase.from("payments").select("*").order("received_at", { ascending: false }),
+  ])
+  if (!Array.isArray(invoiceResult.data) || !Array.isArray(paymentResult.data)) {
+    throw new Error("Billing data could not be loaded from Supabase.")
+  }
+  ledger = {
+    invoices: invoiceResult.data.map(mapInvoice),
+    payments: paymentResult.data.map(mapPayment),
+  }
+  persist()
 }
