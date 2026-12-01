@@ -78,6 +78,27 @@ begin
     raise exception 'A blanket TRUE RLS policy exists on an application table';
   end if;
 
+  if exists (
+    select tablename
+    from pg_policies
+    where schemaname = 'public'
+      and 'authenticated' = any(roles)
+      and cmd in ('SELECT','ALL')
+    group by tablename
+    having count(*) > 1
+  ) then
+    raise exception 'A table has overlapping permissive authenticated SELECT policies';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.clinical_notes', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.clinical_notes', 'DELETE')
+     or has_table_privilege('authenticated', 'public.treatment_plans', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.treatment_plans', 'DELETE')
+     or has_table_privilege('authenticated', 'public.admin_settings', 'DELETE')
+     or has_table_privilege('authenticated', 'public.practice_settings', 'DELETE') then
+    raise exception 'Authenticated has unnecessary destructive privileges on protected records';
+  end if;
+
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
