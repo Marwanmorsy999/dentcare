@@ -269,7 +269,7 @@ export function AppShell() {
     }
     void hydrateVerifiedUser()
     return () => { cancelled = true }
-  }, [location.pathname, isLanding, navigate])
+  }, [isLanding, navigate])
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
