@@ -109,6 +109,14 @@ grant execute on function private.link_patient_account() to authenticated;
 
 -- Avoid invoice-number collisions across concurrent users.
 create sequence if not exists public.invoice_number_seq start with 1 increment by 1;
+
+
+-- Move sensitive SECURITY DEFINER implementations out of the exposed public API schema.
+alter function public.create_invoice(text,text,text,numeric,jsonb) set schema private;
+alter function public.record_invoice_payment(text,text,numeric,text,text,timestamptz,text) set schema private;
+alter function public.void_invoice(text) set schema private;
+alter function public.append_audit_event(text,text,text,text) set schema private;
+
 create or replace function private.create_invoice(
   p_id text,
   p_number text,
@@ -170,12 +178,6 @@ begin
   return to_jsonb(v_invoice);
 end;
 $$;
-
--- Move sensitive SECURITY DEFINER implementations out of the exposed public API schema.
-alter function public.create_invoice(text,text,text,numeric,jsonb) set schema private;
-alter function public.record_invoice_payment(text,text,numeric,text,text,timestamptz,text) set schema private;
-alter function public.void_invoice(text) set schema private;
-alter function public.append_audit_event(text,text,text,text) set schema private;
 grant execute on function private.create_invoice(text,text,text,numeric,jsonb) to authenticated;
 grant execute on function private.record_invoice_payment(text,text,numeric,text,text,timestamptz,text) to authenticated;
 grant execute on function private.void_invoice(text) to authenticated;
