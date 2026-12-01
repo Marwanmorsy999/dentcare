@@ -242,6 +242,12 @@ export const storage = {
     if (!response.ok) throw new Error(errorMessage(body, response.statusText))
     return body
   },
+  async remove(bucket: string, path: string) {
+    await request(`/storage/v1/object/${encodeURIComponent(bucket)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ prefixes: [path] }),
+    })
+  },
   async createSignedUrl(bucket: string, path: string, expiresIn = 300) {
     const result = await request<{ signedURL: string }>(
       `/storage/v1/object/sign/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`,
