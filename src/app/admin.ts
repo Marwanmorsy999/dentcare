@@ -139,10 +139,12 @@ function withDerivedAccess(user: AdminUser): AdminUser {
 }
 
 export function loadAdminUsers() {
+  if (isSupabaseConfigured) return []
   return readStored(ADMIN_USERS_KEY, seededUsers).map(withDerivedAccess)
 }
 
 export function saveAdminUsers(users: AdminUser[]) {
+  if (isSupabaseConfigured) return
   localStorage.setItem(
     ADMIN_USERS_KEY,
     JSON.stringify(users.map(withDerivedAccess)),
@@ -150,8 +152,20 @@ export function saveAdminUsers(users: AdminUser[]) {
   notifyAdminDataChanged()
 }
 
+let auditCache: AuditEvent[] = []
 export function loadAuditEvents() {
+  if (isSupabaseConfigured) return auditCache.map((event) => ({ ...event }))
   return readStored(ADMIN_AUDIT_KEY, seededAudit).map((event) => ({ ...event }))
+}
+export async function refreshAuditEvents() {
+  if (!isSupabaseConfigured) return loadAuditEvents()
+  const { data } = await supabase.from("audit_events").select("*").order("at", { ascending: false }).limit(500)
+  if (!Array.isArray(data)) throw new Error("Audit history could not be loaded.")
+  auditCache = data.map((row: any) => ({
+    id: row.id, at: row.at, actor: row.actor, action: row.action, target: row.target, detail: row.detail ?? "",
+  }))
+  notifyAdminDataChanged()
+  return loadAuditEvents()
 }
 
 export function appendAuditEvent(event: Omit<AuditEvent, "id" | "at">) {
@@ -177,6 +191,7 @@ export function appendAuditEvent(event: Omit<AuditEvent, "id" | "at">) {
 }
 
 export function loadAdminSettings() {
+  if (isSupabaseConfigured) return { ...defaultAdminSettings }
   return {
     ...defaultAdminSettings,
     ...readStored(ADMIN_SETTINGS_KEY, defaultAdminSettings),
