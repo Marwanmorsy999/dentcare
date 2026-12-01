@@ -1,3 +1,0 @@
--- Payments are created in the core baseline migration.
--- All mutations are performed by the record_invoice_payment() transaction RPC.
--- No direct INSERT/UPDATE/DELETE grants are given to browser clients.
