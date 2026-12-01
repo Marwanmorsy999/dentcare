@@ -3161,77 +3161,73 @@ export function RequestAppointment() {
 }
 
 export function MyTreatmentPlan() {
-  if (!portalPatient) {
-    return <NoPatientSelected purpose="my treatment plan" />
-  }
-  function downloadPlan() {
-    downloadTextFile(
-      "my-treatment-plan-TP-2026-084.txt",
-      [
-        "My treatment plan: TP-2026-084",
-        `Composite restoration tooth 16 - ${money(180.00)}`,
-        `Restoration polish tooth 26 - ${money(40.00)}`,
-        `Scale and oral hygiene instruction - ${money(90.00)}`,
-        `Endodontic review tooth 36 - ${money(60.00)}`,
-        `Total estimate: ${money(370.00)}`,
-      ].join("\n"),
-    )
-  }
+  const patient = portalPatient
+  const [plans, setPlans] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (!patient) { setLoading(false); return }
+    let cancelled = false
+    async function loadPlans() {
+      try {
+        if (isSupabaseConfigured) {
+          const { data } = await supabase.from("treatment_plans").select("*")
+            .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
+          if (!Array.isArray(data)) throw new Error("Your treatment plans could not be loaded.")
+          if (!cancelled) setPlans(data)
+        } else {
+          const data = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
+          if (!cancelled) setPlans(data.filter((item: any) => item.patient_slug === patient!.slug))
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Your treatment plans could not be loaded.")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    void loadPlans()
+    return () => { cancelled = true }
+  }, [patient?.slug])
 
+  if (!patient) return <NoPatientSelected purpose="my treatment plan" />
   return (
     <>
-      <PageTitle
-        title="My treatment plan"
-        subtitle="My care / Plan TP-2026-084 · Created 24 Sep 2026"
-        action={
-          <Button variant="secondary" onClick={downloadPlan}>
-            <Download size={16} /> Download my plan
-          </Button>
-        }
-      />
-      <PatientHeader
-        patient={portalPatient}
-        allergy={false}
-        portal
-        active="My treatment plan"
-      />
-      <div className="content-grid wide-left">
-        <Card>
-          <SectionHead title="Caries management & preventive care" />
-          <div className="status-line">
-            <Badge tone="green">Patient accepted</Badge>
-            <Badge tone="green">Consent recorded · 24 Sep 2026</Badge>
-            <Badge tone="blue">2 scheduled · 2 planned</Badge>
+      <PageTitle title="My treatment plans" subtitle="My care / Treatment plan history" />
+      <PatientHeader patient={patient} allergy={false} portal active="My treatment plan" />
+      {error && <Notice tone="danger">{error}</Notice>}
+      {loading ? <Notice tone="info">Loading your plans…</Notice> :
+        plans.length === 0 ? (
+          <Card>
+            <SectionHead title="No treatment plans published" />
+            <p className="body-copy">Your clinician has not published a treatment plan to your portal yet.</p>
+          </Card>
+        ) : (
+          <div className="stack">
+            {plans.filter((plan: any) => plan.status !== "Draft" && plan.status !== "Declined").map((plan: any) => {
+              const detail = plan.data ?? {}
+              const items = Array.isArray(detail.procedures) ? detail.procedures : []
+              const fees = Array.isArray(detail.fees) ? detail.fees : []
+              return (
+                <Card key={plan.id}>
+                  <SectionHead title={plan.title} action={plan.status} />
+                  <div className="detail-grid">
+                    <Info label="Estimated total" value={money(Number(plan.total ?? 0), detail.currency ?? "EGP")} />
+                    <Info label="Clinician" value={detail.clinician ?? "Your care team"} />
+                    <Info label="Created" value={plan.created_at ? new Date(plan.created_at).toLocaleDateString("en-GB") : "Not recorded"} />
+                  </div>
+                  {items.length > 0 && <ul className="permission-list">
+                    {items.map((item: any, index: number) => (
+                      <li key={index}><Check size={15} /> {item.name} · {item.tooth} · {money(Number(fees[index] ?? 0), detail.currency ?? "EGP")}</li>
+                    ))}
+                  </ul>}
+                  {detail.notes && <p className="body-copy">{detail.notes}</p>}
+                  <Notice tone="info">Your care team will confirm appointment dates separately. An accepted plan does not mean a procedure has already been completed.</Notice>
+                </Card>
+              )
+            })}
           </div>
-          <p className="body-copy">
-            Your plan treats decay in an upper right molar and inflammation of
-            your gums, with maintenance and a review of an existing root canal.
-          </p>
-          <ProcedureTable patient />
-          <Notice tone="info">
-            Planned means a visit still needs to be booked. Scheduled does not
-            mean treatment has been completed.
-          </Notice>
-        </Card>
-        <Card>
-          <SectionHead title="Costs & next steps" />
-          <Info label="Total estimated cost" value={money(370.00)} />
-          <div className="detail-grid">
-            <Info label="Paid to date" value={money(0.00)} />
-            <Info label="Estimated balance" value={money(370.00)} />
-          </div>
-          <h3>Next appointment · today</h3>
-          <strong>Composite restoration · tooth 16</strong>
-          <p>08 Oct 2026 · 09:30–10:15</p>
-          <Link to="/my/appointments" className="btn btn-secondary wide">
-              View my appointment</Link>
-          <hr />
-          <h3>Next review · tooth 36</h3>
-          <p>22 Oct · 09:30–10:00</p>
-          <Link to="/my/request-appointment" className="btn btn-secondary wide">
-              Request planned visit</Link>
-        </Card>
-      </div>
+        )
+      }
     </>
   )
 }
