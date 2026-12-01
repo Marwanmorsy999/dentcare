@@ -1,6 +1,7 @@
 /** Practice-wide settings: identity, opening hours, currency, clinicians.
  *  Edited on the Settings page; read everywhere through usePractice()/money(). */
 import { useSyncExternalStore } from "react"
+import { isSupabaseConfigured, supabase } from "../lib/supabase"
 
 export type DayKey = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"
 export type DayHours = { open: boolean; from: string; to: string }
@@ -45,6 +46,7 @@ export const DEFAULTS: PracticeSettings = {
 const KEY = "dentcare-practice"
 
 function load(): PracticeSettings {
+  if (isSupabaseConfigured) return DEFAULTS
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null")
     if (!raw) return DEFAULTS
@@ -59,14 +61,30 @@ const listeners = new Set<() => void>()
 
 export const getPractice = () => settings
 
-export function savePractice(next: PracticeSettings) {
-  settings = next
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    /* keep in memory */
-  }
+function emitPracticeChange() {
   listeners.forEach((l) => l())
+}
+
+export async function refreshPractice() {
+  if (!isSupabaseConfigured) return
+  const { data } = await supabase.from("practice_settings").select("data").limit(1)
+  const row = Array.isArray(data) ? data[0] : null
+  if (row?.data && typeof row.data === "object") {
+    const next = row.data as Partial<PracticeSettings>
+    settings = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...(next.hours ?? {}) } }
+    emitPracticeChange()
+  }
+}
+
+export async function savePractice(next: PracticeSettings) {
+  const normalized = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...next.hours } }
+  if (isSupabaseConfigured) {
+    await supabase.from("practice_settings").upsert({ id: true, data: normalized })
+  } else {
+    try { localStorage.setItem(KEY, JSON.stringify(normalized)) } catch { /* browser demo only */ }
+  }
+  settings = normalized
+  emitPracticeChange()
 }
 
 export function usePractice() {
