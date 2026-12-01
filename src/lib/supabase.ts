@@ -165,7 +165,7 @@ class QueryBuilder<T = any> {
   insert(rows: unknown) { this.mode = "insert"; this.payload = rows; return this }
   update(patch: unknown) { this.mode = "update"; this.payload = patch; return this }
   delete() { this.mode = "delete"; return this }
-  upsert(rows: unknown) { this.mode = "upsert"; this.payload = rows; return this }
+  upsert(rows: unknown, options: { onConflict?: string } = {}) { this.mode = "upsert"; this.payload = rows; this.upsertConflict = options.onConflict ?? "id"; return this }
   eq(column: string, value: unknown) { this.filters.push({ column, operator: "eq", value }); return this }
   neq(column: string, value: unknown) { this.filters.push({ column, operator: "neq", value }); return this }
   is(column: string, value: null | boolean) { this.filters.push({ column, operator: "is", value }); return this }
@@ -198,7 +198,7 @@ class QueryBuilder<T = any> {
     }
     if (this.mode === "insert" || this.mode === "upsert") {
       const prefer = this.mode === "upsert" ? "return=representation,resolution=merge-duplicates" : "return=representation"
-      const params = this.mode === "upsert" ? "?on_conflict=id" : ""
+      const params = this.mode === "upsert" ? "?on_conflict=" + encodeURIComponent(this.upsertConflict) : ""
       return { data: await request(`${tablePath}${params}`, { method: "POST", body: JSON.stringify(this.payload), prefer }), error: null }
     }
     if (this.mode === "update") {
