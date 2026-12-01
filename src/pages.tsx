@@ -2515,7 +2515,7 @@ export function ReportsPage() {
   const byMethod = ["Cash","Card","Bank transfer","Wallet","Other"].map(method=>({method,amount:payments.filter(p=>p.method===method).reduce((sum,p)=>sum+p.amount,0)}))
   const fmt=(value:number)=>money(value,practice.currency)
   function exportCsv() {
-    const rows=[["Invoice","Patient","Issued","Due","Status","Total","Paid","Balance"],...valid.map(i=>[i.number,i.patientName,i.issuedAt,i.dueAt,i.status,String(i.total),String(invoicePaid(i.id)),String(invoiceBalance(i.id))])]
+    const rows=[["Invoice","Patient","Issued","Due","Status","Total","Paid","Balance"],...valid.map(i=>[i.number,i.patientName,i.issuedAt,i.dueAt,i.status,String(i.total),String(invoicePaid(i.id)),String(invoiceBalance(i))])]
     const csv=rows.map(row=>row.map(cell=>`"${String(cell).replace(/"/g,'""')}"`).join(",")).join("\r\n")
     downloadTextFile(`dentcare-financial-report-${thisMonth}.csv`,csv)
   }
