@@ -10,6 +10,10 @@
 --   20261201004352_backend_core.sql
 --   20261201005050_media_settings_private_rpc.sql
 --   20261201005808_restrict_imaging_read.sql
+--   20261201010034_restrict_treatment_plan_read.sql
+--   20261201010117_revoke_default_anon_grants.sql
+--   20261201010223_revoke_public_schema_usage.sql
+--   20261201010255_split_write_policies.sql
 --
 -- For a new project, apply all files in filename order with Supabase CLI:
 --   supabase db push
