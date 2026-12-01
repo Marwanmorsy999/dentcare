@@ -63,17 +63,36 @@ function commit(next: Appointment[]) {
 function toRow(a: Appointment) {
   return {
     id: a.id,
+    patient_slug: a.patientSlug ?? null,
     patient_name: a.patientName,
     clinician: a.clinician,
     date: a.date,
     time: a.time,
+    duration: a.duration ?? DEFAULT_DURATION,
     reason: a.reason,
     status: a.status,
+    location: a.location ?? null,
+    notes: a.notes ?? null,
+    source: a.source ?? "staff",
   }
 }
 
-const sync = (fn: () => PromiseLike<unknown>) => {
-  if (isSupabaseConfigured) Promise.resolve(fn()).catch(() => undefined)
+function sync(
+  work: () => PromiseLike<unknown>,
+  rollback: Appointment[],
+) {
+  if (!isSupabaseConfigured) return
+  Promise.resolve()
+    .then(work)
+    .catch((error) => {
+      console.error("Appointment changes were rejected by Supabase", error)
+      commit(rollback)
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dentcare-data-error", {
+          detail: error instanceof Error ? error.message : "Appointment could not be saved.",
+        }))
+      }
+    })
 }
 
 export const getAppointments = () => items
@@ -94,42 +113,46 @@ export function addAppointment(input: Omit<Appointment, "id" | "createdAt">) {
     id: `APPT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     createdAt: new Date().toISOString(),
   }
+  const previous = items.slice()
   commit([appt, ...items])
-  sync(() => supabase.from("appointments").upsert(toRow(appt)))
+  sync(() => supabase.from("appointments").upsert(toRow(appt)), previous)
   return appt
 }
 
 export function updateAppointment(id: string, patch: Partial<Appointment>) {
+  const previous = items.slice()
   const next = items.map((a) => (a.id === id ? { ...a, ...patch } : a))
   commit(next)
   const updated = next.find((a) => a.id === id)
-  if (updated) sync(() => supabase.from("appointments").upsert(toRow(updated)))
+  if (updated) sync(() => supabase.from("appointments").upsert(toRow(updated)), previous)
 }
 
 export function removeAppointment(id: string) {
+  const previous = items.slice()
   commit(items.filter((a) => a.id !== id))
-  sync(() => supabase.from("appointments").delete().eq("id", id))
+  sync(() => supabase.from("appointments").delete().eq("id", id), previous)
 }
 
 export async function refreshAppointments() {
   if (!isSupabaseConfigured) return
-  try {
-    const { data } = await supabase.from("appointments").select("*").order("created_at", { ascending: false })
-    if (!Array.isArray(data)) return
-    const remote: Appointment[] = data.map((r: any) => ({
-      id: r.id,
-      patientName: r.patient_name,
-      clinician: r.clinician,
-      date: r.date,
-      time: r.time,
-      reason: r.reason,
-      status: r.status,
-    }))
-    const known = new Set(remote.map((r) => r.id))
-    commit([...remote, ...items.filter((a) => !known.has(a.id))])
-  } catch {
-    /* stay on local data */
-  }
+  const { data } = await supabase.from("appointments").select("*").order("created_at", { ascending: false })
+  if (!Array.isArray(data)) throw new Error("Appointments could not be loaded from Supabase.")
+  const remote: Appointment[] = data.map((row: any) => ({
+    id: row.id,
+    patientSlug: row.patient_slug ?? undefined,
+    patientName: row.patient_name,
+    clinician: row.clinician,
+    date: typeof row.date === "string" ? row.date.slice(0, 10) : String(row.date),
+    time: String(row.time).slice(0, 5),
+    duration: Number(row.duration ?? DEFAULT_DURATION),
+    reason: row.reason ?? "",
+    status: row.status,
+    location: row.location ?? undefined,
+    notes: row.notes ?? undefined,
+    source: row.source ?? "staff",
+    createdAt: row.created_at,
+  }))
+  commit(remote)
 }
 
 /* ---------- queries ---------- */
