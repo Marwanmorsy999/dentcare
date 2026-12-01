@@ -216,6 +216,12 @@ export async function rpc<T = unknown>(functionName: string, args: Record<string
     prefer: "return=representation",
   })
 }
+export async function invoke<T = unknown>(functionName: string, body: Record<string, unknown>) {
+  return request<T>(`/functions/v1/${encodeURIComponent(functionName)}`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  })
+}
 
 export const storage = {
   async upload(bucket: string, path: string, file: File, options: { upsert?: boolean } = {}) {
@@ -246,4 +252,4 @@ export const storage = {
   },
 }
 
-export const supabase = { auth, from, rpc, storage }
+export const supabase = { auth, from, rpc, invoke, storage }
