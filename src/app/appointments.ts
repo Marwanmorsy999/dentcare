@@ -52,10 +52,9 @@ const listeners = new Set<() => void>()
 
 function commit(next: Appointment[]) {
   items = next
-  try {
-    localStorage.setItem(KEY, JSON.stringify(items))
-  } catch {
-    /* storage full or blocked: keep in memory */
+  if (!isSupabaseConfigured) {
+    try { localStorage.setItem(KEY, JSON.stringify(items)) }
+    catch { /* storage full or blocked: keep in memory */ }
   }
   listeners.forEach((l) => l())
 }
@@ -77,22 +76,17 @@ function toRow(a: Appointment) {
   }
 }
 
-function sync(
-  work: () => PromiseLike<unknown>,
-  rollback: Appointment[],
-) {
+function sync(work: () => PromiseLike<unknown>) {
   if (!isSupabaseConfigured) return
-  Promise.resolve()
-    .then(work)
-    .catch((error) => {
-      console.error("Appointment changes were rejected by Supabase", error)
-      commit(rollback)
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("dentcare-data-error", {
-          detail: error instanceof Error ? error.message : "Appointment could not be saved.",
-        }))
-      }
-    })
+  Promise.resolve().then(work).catch(async (error) => {
+    console.error("Appointment changes were rejected by Supabase", error)
+    try { await refreshAppointments() } catch { /* preserve the visible server error */ }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("dentcare-data-error", {
+        detail: error instanceof Error ? error.message : "Appointment could not be saved.",
+      }))
+    }
+  })
 }
 
 export const getAppointments = () => items
