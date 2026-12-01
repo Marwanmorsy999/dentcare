@@ -1,124 +1,155 @@
-// Lightweight Supabase client built on fetch so the app has no extra runtime
-// dependency. It talks to the same REST/Auth endpoints the official SDK uses,
-// which keeps the bundle small and deployable on Vercel without native modules.
-//
-// Configure via VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.local
-// (see .env.example). When these are missing the client is disabled and callers
-// fall back to local storage, so the app still runs offline.
-
+// Supabase REST/Auth client with refresh-token rotation and narrow browser session storage.
+// The publishable key is public by design; authorization is enforced by Postgres RLS.
+export type SupabaseUser = { id: string; email?: string; [key: string]: unknown }
 export type SupabaseSession = {
   access_token: string
   refresh_token: string
-  user: { id: string; email: string }
+  token_type?: string
+  expires_in?: number
+  expires_at?: number
+  user: SupabaseUser
 }
 
-const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(
-  /\/$/,
-  "",
-)
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "")
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
-
 const SESSION_KEY = "dentcare-supabase-session"
 
 function readSession(): SupabaseSession | null {
+  if (typeof window === "undefined") return null
   try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as SupabaseSession | null
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as SupabaseSession | null
   } catch {
     return null
   }
 }
-
 function writeSession(session: SupabaseSession | null) {
-  if (session) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session))
-  } else {
+  if (typeof window === "undefined") return
+  if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  else {
+    sessionStorage.removeItem(SESSION_KEY)
+    // Remove credentials stored by the older implementation.
     localStorage.removeItem(SESSION_KEY)
   }
+}
+function normalizeSession(data: any): SupabaseSession {
+  const expiresIn = Number(data.expires_in ?? 3600)
+  return {
+    ...data,
+    expires_in: expiresIn,
+    expires_at: Number(data.expires_at ?? Math.floor(Date.now() / 1000) + expiresIn),
+  } as SupabaseSession
+}
+function parseBody(text: string): any {
+  if (!text) return null
+  try { return JSON.parse(text) } catch { return text }
+}
+function errorMessage(data: any, statusText: string) {
+  return String(data?.message ?? data?.error_description ?? data?.msg ?? data?.error ?? statusText)
+}
+
+let refreshInFlight: Promise<SupabaseSession | null> | null = null
+async function refreshSession(): Promise<SupabaseSession | null> {
+  const current = readSession()
+  if (!current?.refresh_token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+        body: JSON.stringify({ refresh_token: current.refresh_token }),
+      })
+      const body = parseBody(await response.text())
+      if (!response.ok || !body?.access_token || !body?.refresh_token) {
+        writeSession(null)
+        return null
+      }
+      const next = normalizeSession(body)
+      writeSession(next)
+      return next
+    })().finally(() => { refreshInFlight = null })
+  }
+  return refreshInFlight
 }
 
 async function request<T = unknown>(
   path: string,
-  init: RequestInit & { prefer?: string } = {},
+  init: RequestInit & { prefer?: string; skipRefresh?: boolean } = {},
 ): Promise<T> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error("Supabase is not configured")
-  }
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Supabase is not configured")
   const session = readSession()
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     apikey: SUPABASE_ANON_KEY,
     Authorization: `Bearer ${session?.access_token ?? SUPABASE_ANON_KEY}`,
   }
-  if (init.prefer) {
-    headers.Prefer = init.prefer
-  }
+  if (init.prefer) headers.Prefer = init.prefer
+  const { prefer: _prefer, skipRefresh, ...fetchInit } = init
   const response = await fetch(`${SUPABASE_URL}${path}`, {
-    ...init,
+    ...fetchInit,
     headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
   })
-  const text = await response.text()
-  const data = text ? JSON.parse(text) : null
-  if (!response.ok) {
-    const message =
-      (data && (data.message || data.error_description || data.error)) ||
-      response.statusText
-    throw new Error(String(message))
+  const body = parseBody(await response.text())
+  if (response.status === 401 && session?.refresh_token && !skipRefresh) {
+    const refreshed = await refreshSession()
+    if (refreshed) return request<T>(path, { ...init, skipRefresh: true })
   }
-  return data as T
+  if (!response.ok) throw new Error(errorMessage(body, response.statusText))
+  return body as T
 }
 
-// ---------- Auth ----------
-
 export const auth = {
-  async signUp(email: string, password: string) {
-    const data = await request<SupabaseSession>("/auth/v1/signup", {
+  async signUp(email: string, password: string, displayName = "") {
+    const data = await request<any>("/auth/v1/signup", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { display_name: displayName } }),
     })
-    if (data?.access_token) writeSession(data)
+    if (data?.access_token) writeSession(normalizeSession(data))
     return data
   },
   async signInWithPassword(email: string, password: string) {
-    const data = await request<SupabaseSession>(
-      "/auth/v1/token?grant_type=password",
-      {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      },
-    )
-    if (data?.access_token) writeSession(data)
+    const data = await request<any>("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+    })
+    if (data?.access_token) writeSession(normalizeSession(data))
     return data
   },
   async signOut() {
-    try {
-      await request("/auth/v1/logout", { method: "POST" })
-    } catch {
-      /* ignore */
-    }
-    writeSession(null)
+    try { await request("/auth/v1/logout", { method: "POST" }) }
+    finally { writeSession(null) }
   },
-  async getUser() {
-    const session = readSession()
+  async getUser(): Promise<SupabaseUser | null> {
+    if (!readSession()) return null
+    return request<SupabaseUser>("/auth/v1/user", { method: "GET" })
+  },
+  async getSession(): Promise<SupabaseSession | null> {
+    let session = readSession()
     if (!session) return null
     try {
-      return await request<{ id: string; email: string }>("/auth/v1/user", {
-        method: "GET",
-      })
+      if (!session.expires_at || session.expires_at <= Math.floor(Date.now() / 1000) + 30) {
+        session = await refreshSession()
+        if (!session) return null
+      }
+      const user = await auth.getUser()
+      if (!user) { writeSession(null); return null }
+      session = { ...session, user }
+      writeSession(session)
+      return session
     } catch {
+      writeSession(null)
       return null
     }
   },
-  getSession() {
-    return readSession()
+  async resetPasswordForEmail(email: string, redirectTo?: string) {
+    await request("/auth/v1/recover", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim().toLowerCase(), ...(redirectTo ? { redirect_to: redirectTo } : {}) }),
+    })
   },
 }
 
-// ---------- Query builder ----------
-
 type Filter = { column: string; operator: string; value: unknown }
-
 class QueryBuilder<T = any> {
   private table: string
   private mode: "select" | "insert" | "update" | "delete" | "upsert" = "select"
@@ -129,146 +160,90 @@ class QueryBuilder<T = any> {
   private ascending = true
   private limitCount: number | null = null
   private singleRow = false
-  private preferReturn = true
-
-  constructor(table: string) {
-    this.table = table
-  }
-
-  select(columns = "*") {
-    this.mode = "select"
-    this.columns = columns
-    return this
-  }
-
-  insert(rows: unknown) {
-    this.mode = "insert"
-    this.payload = rows
-    return this
-  }
-
-  update(patch: unknown) {
-    this.mode = "update"
-    this.payload = patch
-    return this
-  }
-
-  delete() {
-    this.mode = "delete"
-    return this
-  }
-
-  upsert(rows: unknown) {
-    this.mode = "upsert"
-    this.payload = rows
-    return this
-  }
-
-  eq(column: string, value: unknown) {
-    this.filters.push({ column, operator: "eq", value })
-    return this
-  }
-
-  order(column: string, options?: { ascending?: boolean }) {
-    this.orderColumn = column
-    this.ascending = options?.ascending ?? true
-    return this
-  }
-
-  limit(count: number) {
-    this.limitCount = count
-    return this
-  }
-
-  single() {
-    this.singleRow = true
-    return this
-  }
-
+  constructor(table: string) { this.table = table }
+  select(columns = "*") { this.mode = "select"; this.columns = columns; return this }
+  insert(rows: unknown) { this.mode = "insert"; this.payload = rows; return this }
+  update(patch: unknown) { this.mode = "update"; this.payload = patch; return this }
+  delete() { this.mode = "delete"; return this }
+  upsert(rows: unknown) { this.mode = "upsert"; this.payload = rows; return this }
+  eq(column: string, value: unknown) { this.filters.push({ column, operator: "eq", value }); return this }
+  neq(column: string, value: unknown) { this.filters.push({ column, operator: "neq", value }); return this }
+  is(column: string, value: null | boolean) { this.filters.push({ column, operator: "is", value }); return this }
+  order(column: string, options?: { ascending?: boolean }) { this.orderColumn = column; this.ascending = options?.ascending ?? true; return this }
+  limit(count: number) { this.limitCount = count; return this }
+  single() { this.singleRow = true; return this }
   then<TResult1 = T, TResult2 = never>(
     onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
     return this.execute().then(onfulfilled as any, onrejected as any)
   }
-
+  private params(includeSelect = false) {
+    const params = new URLSearchParams()
+    if (includeSelect) params.set("select", this.columns)
+    for (const filter of this.filters) params.append(filter.column, `${filter.operator}.${String(filter.value)}`)
+    if (this.orderColumn) params.set("order", `${this.orderColumn}.${this.ascending ? "asc" : "desc"}`)
+    if (this.limitCount !== null) params.set("limit", String(this.limitCount))
+    return params
+  }
   private async execute(): Promise<any> {
-    if (!isSupabaseConfigured) {
-      throw new Error("Supabase is not configured")
-    }
+    if (!isSupabaseConfigured) throw new Error("Supabase is not configured")
     const tablePath = `/rest/v1/${encodeURIComponent(this.table)}`
-
     if (this.mode === "select") {
-      const params = new URLSearchParams()
-      params.set("select", this.columns)
-      for (const filter of this.filters) {
-        params.set(filter.column, `${filter.operator}.${String(filter.value)}`)
-      }
-      if (this.orderColumn) {
-        params.set("order", `${this.orderColumn}.${this.ascending ? "asc" : "desc"}`)
-      }
-      if (this.limitCount !== null) {
-        params.set("limit", String(this.limitCount))
-      }
-      const headers: Record<string, string> = {}
-      if (this.singleRow) {
-        headers.Accept = "application/vnd.pgrst.object+json"
-      }
-      const data = await request(`${tablePath}?${params.toString()}`, {
+      const params = this.params(true)
+      return { data: await request(`${tablePath}?${params}`, {
         method: "GET",
-        headers,
-      })
-      return { data, error: null }
+        headers: this.singleRow ? { Accept: "application/vnd.pgrst.object+json" } : {},
+      }), error: null }
     }
-
-    if (this.mode === "insert") {
-      const data = await request(tablePath, {
-        method: "POST",
-        body: JSON.stringify(this.payload),
-        prefer: "return=representation",
-      })
-      return { data, error: null }
+    if (this.mode === "insert" || this.mode === "upsert") {
+      const prefer = this.mode === "upsert" ? "return=representation,resolution=merge-duplicates" : "return=representation"
+      const params = this.mode === "upsert" ? "?on_conflict=id" : ""
+      return { data: await request(`${tablePath}${params}`, { method: "POST", body: JSON.stringify(this.payload), prefer }), error: null }
     }
-
-    if (this.mode === "upsert") {
-      const data = await request(tablePath, {
-        method: "POST",
-        body: JSON.stringify(this.payload),
-        prefer: "return=representation,resolution=merge-duplicates",
-      })
-      return { data, error: null }
-    }
-
     if (this.mode === "update") {
-      const params = new URLSearchParams()
-      for (const filter of this.filters) {
-        params.set(filter.column, `${filter.operator}.${String(filter.value)}`)
-      }
-      const query = params.toString() ? `?${params.toString()}` : ""
-      const data = await request(`${tablePath}${query}`, {
-        method: "PATCH",
-        body: JSON.stringify(this.payload),
-        prefer: "return=representation",
-      })
-      return { data, error: null }
+      return { data: await request(`${tablePath}?${this.params()}`, { method: "PATCH", body: JSON.stringify(this.payload), prefer: "return=representation" }), error: null }
     }
-
-    if (this.mode === "delete") {
-      const params = new URLSearchParams()
-      for (const filter of this.filters) {
-        params.set(filter.column, `${filter.operator}.${String(filter.value)}`)
-      }
-      const query = params.toString() ? `?${params.toString()}` : ""
-      await request(`${tablePath}${query}`, { method: "DELETE" })
-      return { data: null, error: null }
-    }
-
+    await request(`${tablePath}?${this.params()}`, { method: "DELETE" })
     return { data: null, error: null }
   }
 }
-
-export function from(table: string) {
-  return new QueryBuilder(table)
+export function from(table: string) { return new QueryBuilder(table) }
+export async function rpc<T = unknown>(functionName: string, args: Record<string, unknown>) {
+  return request<T>(`/rest/v1/rpc/${encodeURIComponent(functionName)}`, {
+    method: "POST",
+    body: JSON.stringify(args),
+    prefer: "return=representation",
+  })
 }
 
-export const supabase = { auth, from }
+export const storage = {
+  async upload(bucket: string, path: string, file: File, options: { upsert?: boolean } = {}) {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Supabase is not configured")
+    const session = readSession()
+    if (!session) throw new Error("Sign in to upload a file.")
+    const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": file.type || "application/octet-stream",
+        "x-upsert": String(Boolean(options.upsert)),
+      },
+      body: file,
+    })
+    const body = parseBody(await response.text())
+    if (!response.ok) throw new Error(errorMessage(body, response.statusText))
+    return body
+  },
+  async createSignedUrl(bucket: string, path: string, expiresIn = 300) {
+    const result = await request<{ signedURL: string }>(
+      `/storage/v1/object/sign/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`,
+      { method: "POST", body: JSON.stringify({ expiresIn }) },
+    )
+    const signed = result.signedURL
+    return signed.startsWith("http") ? signed : `${SUPABASE_URL}/storage/v1${signed.startsWith("/") ? "" : "/"}${signed}`
+  },
+}
+
+export const supabase = { auth, from, rpc, storage }
