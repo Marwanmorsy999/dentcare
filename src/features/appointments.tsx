@@ -115,6 +115,7 @@ export function AppointmentForm({
     ...initial,
   })
   const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
   const set = <K extends keyof FormValues>(k: K, val: FormValues[K]) => setV((s) => ({ ...s, [k]: val }))
 
   const slots = useMemo(() => slotsFor(v.date), [v.date])
@@ -150,7 +151,8 @@ export function AppointmentForm({
       location: v.location,
       notes: v.notes.trim() || undefined,
     }
-    setSaving(true)\n    try {
+    setSaving(true)
+    try {
       if (editingId) {
         const updated = await updateAppointment(editingId, acceptsRequest ? { ...base, status: "Scheduled" } : base)
         onSaved(updated, "updated")
@@ -160,6 +162,8 @@ export function AppointmentForm({
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Appointment could not be saved.")
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -236,8 +240,8 @@ export function AppointmentForm({
             Cancel
           </Button>
         )}
-        <Button onClick={submit}>
-          <Check size={16} /> {submitLabel}
+        <Button disabled={saving} onClick={() => void submit()}>
+          <Check size={16} /> {saving ? "Saving…" : submitLabel}
         </Button>
       </div>
     </>
