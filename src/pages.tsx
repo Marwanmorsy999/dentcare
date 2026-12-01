@@ -1485,17 +1485,15 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     tag: "Active problem",
     tone: "blue" as ClinicalNote["tone"],
   })
-  const [noteSaved, setNoteSaved] = useState(false)
+  const [noteSaved, setNoteSaved] = useState(false)\n  const [noteError, setNoteError] = useState("")\n  const [savingNote, setSavingNote] = useState(false)
   const notes = [...extraNotes, ...(patient.populated ? mayaNotes : [])]
 
-  function saveNote() {
+  async function saveNote() {
     if (!noteForm.title.trim() || !noteForm.findings.trim()) return
+    setSavingNote(true)
+    setNoteError("")
     const next: ClinicalNote = {
-      date: new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
+      date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
       clinician: patient!.clinician,
       title: noteForm.title.trim(),
       tag: noteForm.tag,
@@ -1503,17 +1501,10 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
       findings: noteForm.findings.trim(),
       plan: noteForm.plan.trim() || "No plan recorded.",
     }
-    const updated = [next, ...extraNotes]
-    setExtraNotes(updated)
-    localStorage.setItem(
-      `dentcare-notes-${patient!.slug}`,
-      JSON.stringify(updated),
-    )
-    if (isSupabaseConfigured) {
-      supabase
-        .from("clinical_notes")
-        .insert({
-          id: `note-${Date.now()}`,
+    try {
+      if (isSupabaseConfigured) {
+        await supabase.from("clinical_notes").insert({
+          id: "note-" + crypto.randomUUID(),
           patient_slug: patient!.slug,
           date: next.date,
           clinician: next.clinician,
@@ -1523,11 +1514,18 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
           findings: next.findings,
           plan: next.plan,
         })
-        .then(() => undefined)
-        .catch(() => undefined)
+      } else {
+        const updated = [next, ...extraNotes]
+        localStorage.setItem("dentcare-notes-" + patient!.slug, JSON.stringify(updated))
+      }
+      setExtraNotes((current) => [next, ...current])
+      setNoteForm({ title: "", findings: "", plan: "", tag: "Active problem", tone: "blue" })
+      setNoteSaved(true)
+    } catch (error) {
+      setNoteError(error instanceof Error ? error.message : "Clinical note could not be saved.")
+    } finally {
+      setSavingNote(false)
     }
-    setNoteForm({ title: "", findings: "", plan: "", tag: "Active problem", tone: "blue" })
-    setNoteSaved(true)
   }
   return (
     <>
@@ -1550,15 +1548,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
         active="Clinical notes"
         portal={portal}
       />
-      {!patient.populated ? (
-        <EmptyRecord
-          patient={patient}
-          area="Clinical notes"
-          actionTo={`/patients/${patient.slug}/diagnosis`}
-          actionLabel="Record the first diagnosis"
-        />
-      ) : (
-        <div className="content-grid wide-left" key={patient.slug}>
+              <div className="content-grid wide-left" key={patient.slug}>
           <Card>
             <SectionHead
               title="Note history"
@@ -1566,7 +1556,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
             />
             {!portal && (
               <div className="note-form" style={{ marginBottom: 16 }}>
-                {noteSaved && (
+                {noteError && <Notice tone="danger">{noteError}</Notice>}\n                {noteSaved && (
                   <Notice tone="success">Note recorded.</Notice>
                 )}
                 <Field
@@ -1599,10 +1589,10 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                 </label>
                 <div className="form-actions">
                   <Button
-                    disabled={!noteForm.title.trim() || !noteForm.findings.trim()}
+                    disabled={!noteForm.title.trim() || !noteForm.findings.trim() || savingNote}
                     onClick={saveNote}
                   >
-                    <Check size={16} /> Record note
+                    <Check size={16} /> {savingNote ? "Saving…" : "Record note"}
                   </Button>
                 </div>
               </div>
