@@ -52,7 +52,7 @@ supabase functions deploy manage-staff
 ```
 
 The configured DentCare project has the migrations through
-`20261201010500_record_metadata_audit` applied. The function
+`20261201010843_record_metadata_audit` applied. The function
 `manage-staff` is deployed with JWT verification enabled.
 
 ## First administrator bootstrap
