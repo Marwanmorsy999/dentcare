@@ -52,7 +52,7 @@ supabase functions deploy manage-staff
 ```
 
 The configured DentCare project has the migrations through
-`20261201011953_patient_plan_visibility_and_invoice_void_lock` applied. The function
+`20261201012003_patient_plan_visibility_and_invoice_void_lock` applied. The function
 `manage-staff` is deployed with JWT verification enabled.
 
 ## First administrator bootstrap
