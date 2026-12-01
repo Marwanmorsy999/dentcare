@@ -52,7 +52,7 @@ supabase functions deploy manage-staff
 ```
 
 The configured DentCare project has the migrations through
-`20261201010117_revoke_default_anon_grants` applied. The function
+`20261201010255_split_write_policies` applied. The function
 `manage-staff` is deployed with JWT verification enabled.
 
 ## First administrator bootstrap
