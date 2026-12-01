@@ -41,56 +41,6 @@ as $$
   select coalesce(private.current_role() = any(allowed_roles), false)
 $$;
 
-create or replace function private.can_access_patient(patient_slug text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select
-    private.has_role(array['admin','dentist','hygienist','receptionist'])
-    or exists (
-      select 1 from public.patients p
-      where p.slug = patient_slug and p.portal_user_id = (select auth.uid())
-    )
-$$;
-
-create or replace function private.can_access_clinical(patient_slug text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select
-    private.has_role(array['admin','dentist','hygienist'])
-    or exists (
-      select 1 from public.patients p
-      where p.slug = patient_slug and p.portal_user_id = (select auth.uid())
-    )
-$$;
-
-create or replace function private.can_manage_clinical()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select private.has_role(array['admin','dentist','hygienist'])
-$$;
-
-create or replace function private.can_manage_billing()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select private.has_role(array['admin','dentist','receptionist'])
-$$;
-
 create or replace function private.handle_new_auth_user()
 returns trigger
 language plpgsql
@@ -151,6 +101,57 @@ create table if not exists public.patients (
 create index if not exists patients_portal_user_id_idx on public.patients(portal_user_id);
 create index if not exists patients_name_idx on public.patients(lower(name));
 create unique index if not exists patients_email_unique_idx on public.patients(lower(email)) where email is not null and email <> '';
+
+create or replace function private.can_access_patient(patient_slug text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    private.has_role(array['admin','dentist','hygienist','receptionist'])
+    or exists (
+      select 1 from public.patients p
+      where p.slug = patient_slug and p.portal_user_id = (select auth.uid())
+    )
+$$;
+
+create or replace function private.can_access_clinical(patient_slug text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    private.has_role(array['admin','dentist','hygienist'])
+    or exists (
+      select 1 from public.patients p
+      where p.slug = patient_slug and p.portal_user_id = (select auth.uid())
+    )
+$$;
+
+create or replace function private.can_manage_clinical()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_role(array['admin','dentist','hygienist'])
+$$;
+
+create or replace function private.can_manage_billing()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_role(array['admin','dentist','receptionist'])
+$$;
+
 
 create table if not exists public.patient_medical_data (
   patient_slug text primary key references public.patients(slug) on delete cascade,
