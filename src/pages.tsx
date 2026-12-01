@@ -1617,122 +1617,106 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
 }
 
 export function RecordDiagnosis() {
-  const [saved, setSaved] = useState(false)
   const navigate = useNavigate()
   const routePatient = usePatientContext()
-  if (!routePatient) {
-    return <NoPatientSelected purpose="clinical notes" />
-  }
+  const [diagnosis, setDiagnosis] = useState("Dental caries")
+  const [tooth, setTooth] = useState("16")
+  const [status, setStatus] = useState("Active")
+  const [date, setDate] = useState(todayISO())
+  const [findings, setFindings] = useState("")
+  const [rationale, setRationale] = useState("")
+  const [identityConfirmed, setIdentityConfirmed] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  if (!routePatient) return <NoPatientSelected purpose="clinical diagnosis" />
   const patient = routePatient
+
+  async function saveDiagnosis() {
+    setError("")
+    setSaved(false)
+    if (!findings.trim()) { setError("Enter the clinical findings before saving."); return }
+    if (!identityConfirmed) { setError("Confirm the patient's identity and allergy review before saving."); return }
+    setSaving(true)
+    try {
+      const note = {
+        id: "diagnosis-" + crypto.randomUUID(),
+        patient_slug: patient.slug,
+        date: date,
+        clinician: patient.clinician,
+        title: diagnosis + " · tooth " + tooth,
+        tag: status,
+        tone: status === "Resolved" ? "green" : status === "Under review" ? "amber" : "blue",
+        findings: findings.trim(),
+        plan: rationale.trim() || "No additional rationale recorded.",
+      }
+      if (isSupabaseConfigured) {
+        await supabase.from("clinical_notes").insert(note)
+      } else {
+        const key = "dentcare-notes-" + patient.slug
+        const existing = JSON.parse(localStorage.getItem(key) ?? "[]")
+        localStorage.setItem(key, JSON.stringify([{ ...note, clinician: patient.clinician }, ...existing]))
+      }
+      setSaved(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Diagnosis could not be saved.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <>
-      <PageTitle
-        title="Record diagnosis"
-        subtitle={`Patients / ${patient.name} / Clinical notes / New diagnosis`}
-      />
+      <PageTitle title="Record diagnosis" subtitle={`Patients / ${patient.name} / Clinical notes / New diagnosis`} />
       <PatientHeader patient={patient} active="Clinical notes" />
       <div className="content-grid wide-left" key={patient.slug}>
         <Card>
           <SectionHead title="Clinical assessment" />
-          {saved && (
-            <Notice tone="success">
-              Diagnosis recorded in {patient.name}'s clinical record.
-            </Notice>
-          )}
-          {!patient.populated && (
-            <Notice tone="info">
-              This is the first entry in {patient.name}'s record. Add the tooth
-              number and findings exactly as examined.
-            </Notice>
-          )}
-          <SelectField label="Diagnosis *">
+          {saved && <Notice tone="success">Diagnosis saved to {patient.name}'s clinical record.</Notice>}
+          {error && <Notice tone="danger">{error}</Notice>}
+          <SelectField label="Diagnosis *" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)}>
             <option>Dental caries</option>
             <option>Localized gingivitis</option>
             <option>Periapical periodontitis</option>
           </SelectField>
           <div className="form-grid">
-            <SelectField label="Tooth">
-              <option>16</option>
-              <option>26</option>
-              <option>36</option>
+            <SelectField label="Tooth" value={tooth} onChange={(e) => setTooth(e.target.value)}>
+              <option>16</option><option>26</option><option>36</option><option>46</option><option>Full mouth</option>
             </SelectField>
-            <SelectField label="Status">
-              <option>Active</option>
-              <option>Under review</option>
-              <option>Resolved</option>
+            <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option>Active</option><option>Under review</option><option>Resolved</option>
             </SelectField>
           </div>
-          <Field
-            label="Date identified *"
-            type="date"
-            defaultValue="2026-10-08"
-          />
+          <Field label="Date identified *" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <label className="field">
             <span>Clinical findings *</span>
-            <textarea
-              defaultValue={
-                patient.populated
-                  ? "Occlusal caries on upper right first molar, confirmed on bitewing radiograph."
-                  : ""
-              }
-              placeholder="Describe what you examined and found."
-            />
+            <textarea value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="Describe what you examined and found." />
           </label>
           <label className="field">
             <span>Assessment and rationale</span>
-            <textarea
-              defaultValue={
-                patient.populated
-                  ? "Restorable tooth. Discussed composite restoration and preventive advice."
-                  : ""
-              }
-              placeholder="Why this diagnosis and what it means for treatment."
-            />
+            <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Why this diagnosis and what it means for treatment." />
           </label>
           <label className="check">
-            <input type="checkbox" defaultChecked /> Add diagnosis to active
-            problem list
+            <input type="checkbox" checked={identityConfirmed} onChange={(e) => setIdentityConfirmed(e.target.checked)} />
+            I have confirmed the patient's identity and reviewed available allergy information.
           </label>
           <div className="form-actions">
-            <Button variant="ghost" onClick={() => navigate(-1)}>
-              Cancel
-            </Button>
-            <Button onClick={() => setSaved(true)}>
-              <Check size={16} /> Record diagnosis
+            <Button variant="ghost" onClick={() => navigate(-1)}>Cancel</Button>
+            <Button disabled={saving || !findings.trim() || !date || !identityConfirmed} onClick={saveDiagnosis}>
+              <Check size={16} /> {saving ? "Saving…" : "Record diagnosis"}
             </Button>
           </div>
         </Card>
         <Card>
           <SectionHead title="Patient context" />
-          {patient.populated ? (
-            <Notice tone="info">
-              Existing diagnosis: Dental caries · tooth 16. Do not create a
-              duplicate active entry.
-            </Notice>
-          ) : (
-            <Notice tone="warning">
-              No diagnoses are recorded for {patient.name} yet.
-            </Notice>
-          )}
+          <Info label="Patient" value={patient.name + " · " + patient.id} />
+          <Info label="Primary clinician" value={patient.clinician} />
+          <Info label="Last recorded visit" value={patient.lastVisit} />
           <h3>Medical history</h3>
-          <p className="body-copy">
-            {patient.populated
-              ? "Mild intermittent asthma · salbutamol as required."
-              : "Not yet taken."}
-          </p>
-          <h3 className={patient.allergies.length ? "red-text" : undefined}>
-            Allergy alert
-          </h3>
-          <p>
-            {patient.allergies.length > 0
-              ? patient.allergies.map((a) => a.agent).join(" · ")
-              : "None recorded"}
-          </p>
-          <hr />
-          <label className="check">
-            <input type="checkbox" defaultChecked /> I have confirmed the
-            patient&apos;s identity and reviewed allergies.
-          </label>
+          <p className="body-copy">Review the patient's medical history in the clinical record before treatment. No unverified sample history is displayed here.</p>
+          <h3 className={patient.allergies.length ? "red-text" : undefined}>Allergy alert</h3>
+          <p>{patient.allergies.length ? patient.allergies.map((item) => item.agent + " · " + item.reaction).join("; ") : "No allergies are available in this view."}</p>
         </Card>
       </div>
     </>
