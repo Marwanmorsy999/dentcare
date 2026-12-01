@@ -77,18 +77,14 @@ function toRow(a: Appointment) {
   }
 }
 
-function sync(work: () => PromiseLike<unknown>) {
-  if (!isSupabaseConfigured) return
-  Promise.resolve().then(work).catch(async (error) => {
-    console.error("Appointment changes were rejected by Supabase", error)
-    try { await refreshAppointments() } catch { /* preserve the visible server error */ }
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("dentcare-data-error", {
-        detail: error instanceof Error ? error.message : "Appointment could not be saved.",
-      }))
-    }
-  })
+function reportWriteError(error: unknown) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("dentcare-data-error", {
+      detail: error instanceof Error ? error.message : "Appointment could not be saved.",
+    }))
+  }
 }
+
 
 export const getAppointments = () => items
 
@@ -101,28 +97,57 @@ export function useAppointments() {
   return useSyncExternalStore(subscribeAppointments, getAppointments, getAppointments)
 }
 
-export function addAppointment(input: Omit<Appointment, "id" | "createdAt">) {
+export async function addAppointment(input: Omit<Appointment, "id" | "createdAt">) {
   const appt: Appointment = {
     duration: DEFAULT_DURATION,
     ...input,
     id: "APPT-" + crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   }
-  commit([appt, ...items])
-  sync(() => supabase.from("appointments").upsert(toRow(appt)))
-  return appt
+  try {
+    if (isSupabaseConfigured) {
+      const { data } = await supabase.from("appointments").insert(toRow(appt))
+      if (!Array.isArray(data) || data.length !== 1) {
+        throw new Error("Appointment was not confirmed by the database.")
+      }
+    }
+    commit([appt, ...items])
+    return appt
+  } catch (error) {
+    reportWriteError(error)
+    throw error
+  }
 }
 
-export function updateAppointment(id: string, patch: Partial<Appointment>) {
-  const next = items.map((appointment) => appointment.id === id ? { ...appointment, ...patch } : appointment)
-  commit(next)
-  const updated = next.find((appointment) => appointment.id === id)
-  if (updated) sync(() => supabase.from("appointments").upsert(toRow(updated)))
+export async function updateAppointment(id: string, patch: Partial<Appointment>) {
+  const existing = items.find((appointment) => appointment.id === id)
+  if (!existing) throw new Error("Appointment was not found.")
+  const updated = { ...existing, ...patch }
+  try {
+    if (isSupabaseConfigured) {
+      const { data } = await supabase.from("appointments").update(toRow(updated)).eq("id", id)
+      if (!Array.isArray(data) || data.length !== 1) {
+        throw new Error("Appointment change was not confirmed by the database.")
+      }
+    }
+    commit(items.map((appointment) => appointment.id === id ? updated : appointment))
+    return updated
+  } catch (error) {
+    reportWriteError(error)
+    throw error
+  }
 }
 
-export function removeAppointment(id: string) {
-  commit(items.filter((appointment) => appointment.id !== id))
-  sync(() => supabase.from("appointments").delete().eq("id", id))
+export async function removeAppointment(id: string) {
+  try {
+    if (isSupabaseConfigured) {
+      await supabase.from("appointments").delete().eq("id", id)
+    }
+    commit(items.filter((appointment) => appointment.id !== id))
+  } catch (error) {
+    reportWriteError(error)
+    throw error
+  }
 }
 
 export async function refreshAppointments() {
