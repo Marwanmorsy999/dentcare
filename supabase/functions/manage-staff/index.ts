@@ -41,11 +41,23 @@ Deno.serve(async (req) => {
 
   const { data: actor, error: actorError } = await adminClient
     .from("user_profiles")
-    .select("role,account_status")
+    .select("role,account_status,display_name")
     .eq("id", authData.user.id)
     .maybeSingle();
   if (actorError || actor?.role !== "admin" || actor?.account_status !== "active") {
     return json(403, { error: "Only an active administrator can manage accounts." });
+  }
+
+  async function auditStaffChange(action: string, target: string, detail: string) {
+    const { error } = await adminClient.from("audit_events").insert({
+      id: "AUD-" + crypto.randomUUID(),
+      actor_id: authData.user.id,
+      actor: actor.display_name || authData.user.email || "Administrator",
+      action,
+      target,
+      detail,
+    });
+    if (error) console.error("Could not write staff-management audit event", error.message);
   }
 
   let body: any;
@@ -75,6 +87,7 @@ Deno.serve(async (req) => {
       .select("id,email,display_name,role,account_status")
       .single();
     if (updateError) return json(500, { error: updateError.message });
+    await auditStaffChange("Staff account invited", email, `${displayName} · ${role} · ${accountStatus}`);
     return json(200, { profile, invited: true });
   }
 
@@ -94,6 +107,7 @@ Deno.serve(async (req) => {
       .select("id,email,display_name,role,account_status")
       .single();
     if (error) return json(400, { error: error.message });
+    await auditStaffChange("Staff account updated", profile.email, `${profile.display_name} · ${role} · ${accountStatus}`);
     return json(200, { profile, invited: false });
   }
 
