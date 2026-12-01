@@ -12,6 +12,8 @@ export function PracticeSettingsPage() {
   const saved = usePractice()
   const [s, setS] = useState<PracticeSettings>(saved)
   const [notice, setNotice] = useState(false)
+  const [saveError, setSaveError] = useState("")
+  const [saving, setSaving] = useState(false)
   const [newClinician, setNewClinician] = useState("")
   const dirty = JSON.stringify(s) !== JSON.stringify(saved)
   const set = <K extends keyof PracticeSettings>(k: K, v: PracticeSettings[K]) => {
@@ -33,16 +35,25 @@ export function PracticeSettingsPage() {
         subtitle="Practice details, opening hours and defaults"
         action={
           <Button
-            onClick={() => {
-              savePractice({ ...s, name: s.name.trim() || DEFAULTS.name })
-              setNotice(true)
+            onClick={async () => {
+              setSaving(true)
+              setSaveError("")
+              try {
+                await savePractice({ ...s, name: s.name.trim() || DEFAULTS.name })
+                setNotice(true)
+              } catch (error) {
+                setSaveError(error instanceof Error ? error.message : "Settings could not be saved.")
+              } finally {
+                setSaving(false)
+              }
             }}
-            disabled={!dirty}
+            disabled={!dirty || saving}
           >
-            <Check size={16} /> Save changes
+            <Check size={16} /> {saving ? "Saving…" : "Save changes"}
           </Button>
         }
       />
+      {saveError && <Notice tone="danger">{saveError}</Notice>}
       {notice && <Notice tone="success">Settings saved. They apply across the workspace straight away.</Notice>}
       <div className="content-grid wide-left">
         <div className="stack">
