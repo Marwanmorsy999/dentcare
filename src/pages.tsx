@@ -2996,22 +2996,29 @@ export function RequestAppointment() {
     return <NoPatientSelected purpose="request appointment" />
   }
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
-  function submit() {
+  async function submit() {
     setError("")
     if (!form.agreed) return setError("Please confirm you understand this is a request, not a confirmed booking.")
     if (form.date < todayISO()) return setError("Choose a date from today onwards.")
-    addAppointment({
-      patientSlug: portalPatient!.slug,
-      patientName: portalPatient!.name,
-      clinician: form.clinician,
-      date: form.date,
-      time: form.time,
-      reason: form.reason,
-      notes: form.notes.trim() || undefined,
-      status: "Requested",
-      source: "patient",
-    })
-    setSubmitted(true)
+    setSaving(true)
+    try {
+      await addAppointment({
+        patientSlug: portalPatient!.slug,
+        patientName: portalPatient!.name,
+        clinician: form.clinician,
+        date: form.date,
+        time: form.time,
+        reason: form.reason,
+        notes: form.notes.trim() || undefined,
+        status: "Requested",
+        source: "patient",
+      })
+      setSubmitted(true)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Appointment request could not be submitted.")
+    } finally {
+      setSaving(false)
+    }
   }
   return (
     <>
@@ -3062,8 +3069,8 @@ export function RequestAppointment() {
               {submitted ? "Back to my appointments" : "Cancel"}
             </Button>
             {!submitted && (
-              <Button onClick={submit}>
-                <Check size={16} /> Submit request
+              <Button disabled={saving} onClick={() => void submit()}>
+                <Check size={16} /> {saving ? "Submitting…" : "Submit request"}
               </Button>
             )}
           </div>
