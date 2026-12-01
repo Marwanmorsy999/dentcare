@@ -1,0 +1,133 @@
+-- DentCare security invariants. Run with a privileged SQL connection after migrations.
+-- This suite checks both Postgres grants and RLS metadata; a green UI build alone
+-- is not a security test.
+
+do $$
+declare
+  t text;
+  required_tables text[] := array[
+    'user_profiles',
+    'patients',
+    'patient_medical_data',
+    'appointments',
+    'clinical_notes',
+    'dental_charts',
+    'prescriptions',
+    'treatment_plans',
+    'invoices',
+    'payments',
+    'practice_settings',
+    'admin_settings',
+    'audit_events',
+    'patient_images'
+  ];
+begin
+  foreach t in array required_tables loop
+    if not exists (
+      select 1
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relname = t
+        and c.relkind in ('r','p')
+        and c.relrowsecurity
+    ) then
+      raise exception 'RLS is missing or table is missing: public.%', t;
+    end if;
+
+    if has_table_privilege('anon', format('public.%I', t), 'SELECT') then
+      raise exception 'anon still has SELECT on public.%', t;
+    end if;
+  end loop;
+
+  if has_schema_privilege('anon', 'public', 'USAGE') then
+    raise exception 'anon still has USAGE on public schema';
+  end if;
+
+  if has_table_privilege('anon', 'public.admin_users', 'SELECT') then
+    raise exception 'anon can query admin_users view';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.invoices', 'INSERT')
+     or has_table_privilege('authenticated', 'public.invoices', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.invoices', 'DELETE') then
+    raise exception 'authenticated has direct invoice mutation privileges';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.payments', 'INSERT')
+     or has_table_privilege('authenticated', 'public.payments', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.payments', 'DELETE') then
+    raise exception 'authenticated has direct payment mutation privileges';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.user_profiles', 'INSERT')
+     or has_table_privilege('authenticated', 'public.user_profiles', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.user_profiles', 'DELETE') then
+    raise exception 'authenticated can directly change identity or role records';
+  end if;
+
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = any(required_tables)
+      and (
+        regexp_replace(lower(coalesce(qual, '')), '\s+', '', 'g') = 'true'
+        or regexp_replace(lower(coalesce(with_check, '')), '\s+', '', 'g') = 'true'
+      )
+  ) then
+    raise exception 'A blanket TRUE RLS policy exists on an application table';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'treatment_plans'
+      and policyname = 'treatment_plans_read_authorized'
+      and qual ilike '%can_access_clinical%'
+  ) then
+    raise exception 'Treatment plan reads are not limited to clinical roles and patient owners';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'patient_images'
+      and policyname = 'patient_images_read_authorized'
+      and qual ilike '%can_access_clinical%'
+  ) then
+    raise exception 'Patient image metadata is not protected by clinical access rules';
+  end if;
+
+  if exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosecdef
+      and p.proname <> 'rls_auto_enable'
+  ) then
+    raise exception 'An exposed SECURITY DEFINER function exists in public';
+  end if;
+
+  if has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rls_auto_enable()', 'EXECUTE') then
+    raise exception 'Supabase RLS event trigger helper is executable through the Data API';
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'appointments_no_clinician_overlap'
+      and conrelid = 'public.appointments'::regclass
+  ) then
+    raise exception 'Database appointment overlap constraint is missing';
+  end if;
+
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'dental-imaging' and public = false
+  ) then
+    raise exception 'Dental imaging bucket is missing or public';
+  end if;
+end;
+$$;
+
+select 'DentCare security invariants passed' as result;
