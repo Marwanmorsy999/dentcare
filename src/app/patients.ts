@@ -91,7 +91,7 @@ function build(seed: Seed): Patient {
   }
 }
 
-const basePatients: Patient[] = [
+const demoPatients: Patient[] = [
   build({
     id: "DC-001284",
     name: "Ahmed Ali",
@@ -148,9 +148,12 @@ const basePatients: Patient[] = [
   }),
 ]
 
+const basePatients: Patient[] = isSupabaseConfigured ? [] : demoPatients
+
 const EXTRA_KEY = "dentcare-registered-patients"
 
 function readExtra(): Patient[] {
+  if (isSupabaseConfigured) return []
   try {
     return JSON.parse(localStorage.getItem(EXTRA_KEY) ?? "[]") as Patient[]
   } catch {
@@ -162,43 +165,55 @@ function readExtra(): Patient[] {
  *  localStorage so a newly registered patient survives a refresh and can be
  *  opened like any other record. */
 export const patients: Patient[] = [...basePatients, ...readExtra()]
+export let portalPatient: Patient | null = patients[0] ?? null
 
 export async function refreshPatients() {
   if (!isSupabaseConfigured) return
   try {
-    const { data } = await supabase.from("patients").select("*")
-    if (!Array.isArray(data) || data.length === 0) return
-    const mapped: Patient[] = data.map((row: any) => ({
-      slug: row.slug,
-      id: row.id,
-      name: row.name,
-      fullName: row.full_name,
-      initials: row.initials ?? initialsOf(row.name),
-      dob: row.dob,
-      age: row.age ?? 0,
-      gender: row.gender,
-      clinician: row.clinician,
-      lastVisit: row.last_visit ?? "Not recorded",
-      nextAppointment: row.next_appointment ?? "None booked",
-      status: row.status ?? "Active",
-      address: row.address ?? "",
-      email: row.email ?? "",
-      phone: row.phone ?? "",
-      nhsNumber: row.nhs_number ?? "Not recorded",
-      registeredOn: row.registered_on ?? shortDate(TODAY),
-      registeredBy: row.registered_by ?? "Fady Morkos",
-      allergies: row.allergies ?? [],
-      populated: row.populated ?? false,
-    }))
-    // mutate in place so existing references stay valid
-    patients.length = 0
-    patients.push(...mapped)
-  } catch {
-    /* keep local data */
+    const [{ data }, { data: medicalData }] = await Promise.all([
+      supabase.from("patients").select("*"),
+      supabase.from("patient_medical_data").select("*"),
+    ])
+    const medicalBySlug = new Map(
+      (Array.isArray(medicalData) ? medicalData : []).map((row: any) => [row.patient_slug, row]),
+    )
+    const mapped: Patient[] = (Array.isArray(data) ? data : []).map((row: any) => {
+      const medical = medicalBySlug.get(row.slug) as any
+      return {
+        slug: row.slug,
+        id: row.id,
+        name: row.name,
+        fullName: row.full_name,
+        initials: row.initials ?? initialsOf(row.name),
+        dob: row.dob ?? "",
+        age: row.age ?? (row.dob ? ageAt(row.dob) : 0),
+        gender: row.gender ?? "",
+        clinician: row.clinician ?? "Not yet assigned",
+        lastVisit: row.last_visit ?? "Not recorded",
+        nextAppointment: row.next_appointment ?? "None booked",
+        status: row.status ?? "Active",
+        address: row.address ?? "",
+        email: row.email ?? "",
+        phone: row.phone ?? "",
+        nhsNumber: row.national_id ?? "Not recorded",
+        registeredOn: row.registered_on ?? shortDate(TODAY),
+        registeredBy: row.registered_by ?? "",
+        allergies: medical?.allergies ?? [],
+        populated: row.populated ?? false,
+      }
+    })
+    patients.splice(0, patients.length, ...mapped)
+    const session = await supabase.auth.getSession()
+    portalPatient = session?.user?.id
+      ? patients.find((patient) => patient.email.toLowerCase() === session.user.email?.toLowerCase()) ?? null
+      : null
+  } catch (error) {
+    console.error("Could not refresh patient records", error)
+    throw error
   }
 }
 
-export function registerPatient(input: {
+export async function registerPatient(input: {
   name: string
   dob: string
   gender: string
@@ -206,11 +221,15 @@ export function registerPatient(input: {
   email: string
   phone: string
   clinician: string
-}): Patient {
+}): Promise<Patient> {
+  const normalizedEmail = input.email.trim().toLowerCase()
+  if (patients.some((item) => item.email.toLowerCase() === normalizedEmail && normalizedEmail)) {
+    throw new Error("A patient with this email address is already registered.")
+  }
   const id = `DC-${String(1500 + patients.length).padStart(6, "0")}`
   const patient = build({
     id,
-    name: input.name,
+    name: input.name.trim(),
     dob: input.dob,
     gender: input.gender,
     clinician: input.clinician,
@@ -218,44 +237,39 @@ export function registerPatient(input: {
     nextAppointment: "None booked",
     status: "Active",
     address: input.address,
-    email: input.email,
+    email: normalizedEmail,
     phone: input.phone,
     nhsNumber: "Not recorded",
     allergies: [],
   })
-  patients.push(patient)
-  localStorage.setItem(
-    EXTRA_KEY,
-    JSON.stringify(patients.slice(basePatients.length)),
-  )
   if (isSupabaseConfigured) {
-    supabase
-      .from("patients")
-      .upsert({
-        id: patient.id,
-        slug: patient.slug,
-        name: patient.name,
-        full_name: patient.fullName,
-        initials: patient.initials,
-        dob: patient.dob,
-        age: patient.age,
-        gender: patient.gender,
-        clinician: patient.clinician,
-        last_visit: patient.lastVisit,
-        next_appointment: patient.nextAppointment,
-        status: patient.status,
-        address: patient.address,
-        email: patient.email,
-        phone: patient.phone,
-        nhs_number: patient.nhsNumber,
-        registered_on: patient.registeredOn,
-        registered_by: patient.registeredBy,
-        allergies: patient.allergies,
-        populated: patient.populated,
-      })
-      .then(() => undefined)
-      .catch(() => undefined)
+    await supabase.from("patients").insert({
+      id: patient.id,
+      slug: patient.slug,
+      name: patient.name,
+      full_name: patient.fullName,
+      initials: patient.initials,
+      dob: patient.dob,
+      age: patient.age,
+      gender: patient.gender,
+      clinician: patient.clinician,
+      last_visit: patient.lastVisit,
+      next_appointment: patient.nextAppointment,
+      status: patient.status,
+      address: patient.address,
+      email: patient.email,
+      phone: patient.phone,
+      national_id: null,
+      registered_on: patient.registeredOn,
+      registered_by: "Current user",
+      populated: false,
+    })
+  } else {
+    const next = [...patients, patient]
+    try { localStorage.setItem(EXTRA_KEY, JSON.stringify(next.slice(basePatients.length))) }
+    catch { /* browser demo only */ }
   }
+  patients.push(patient)
   return patient
 }
 
