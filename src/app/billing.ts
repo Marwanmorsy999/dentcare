@@ -146,21 +146,73 @@ function commit(next: State) {
 
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 
-function mirror(invId: string) {
+/* ---------- Supabase mapping (payments are insert-only ledger rows) ---------- */
+
+const METHOD_ROW: Record<PaymentMethod, string> = { cash: "Cash", card: "Card", transfer: "Bank transfer" }
+const ROW_METHOD: Record<string, PaymentMethod> = { Cash: "cash", Card: "card", "Bank transfer": "transfer" }
+
+export const paymentToRow = (p: Payment) => ({
+  id: p.id,
+  invoice_id: p.invoiceId,
+  amount: p.amount,
+  method: METHOD_ROW[p.method],
+  reference: p.note ?? null,
+  received_at: p.date,
+  notes: p.note ?? null,
+})
+
+export const rowToPayment = (r: any): Payment => ({
+  id: String(r.id),
+  invoiceId: String(r.invoice_id),
+  amount: Number(r.amount),
+  method: ROW_METHOD[r.method] ?? "transfer", // Wallet / Other fold into transfer
+  date: String(r.received_at ?? r.created_at ?? "").slice(0, 10),
+  note: r.notes ?? r.reference ?? undefined,
+  createdAt: String(r.created_at ?? r.received_at ?? ""),
+})
+
+/** Best effort sync. The invoice row goes first because payments reference it. */
+function mirror(invId: string, payment?: Payment) {
   if (!isSupabaseConfigured) return
   const inv = state.invoices.find((i) => i.id === invId)
   if (!inv) return
-  const payments = paymentsFor(state.payments, invId)
-  Promise.resolve(
-    supabase.from("invoices").upsert({
+  const run = async () => {
+    const saved: any = await supabase.from("invoices").upsert({
       id: inv.id,
       patient_slug: inv.patientSlug,
       amount: totalOf(inv),
       status: statusOf(inv, state.payments),
       reference: inv.number,
-      data: { invoice: inv, payments },
-    }),
-  ).catch(() => undefined)
+      data: inv,
+    })
+    if (saved?.error) throw saved.error
+    if (payment) {
+      const res: any = await supabase.from("payments").insert(paymentToRow(payment))
+      if (res?.error) throw res.error
+    }
+  }
+  run().catch((error) => console.error("Billing sync failed", error))
+}
+
+/** Pull invoices and payments from Supabase and merge them in (remote wins by id, local-only records are kept). */
+export async function refreshBilling() {
+  if (!isSupabaseConfigured) return
+  try {
+    const [inv, pay]: any[] = await Promise.all([supabase.from("invoices").select("*"), supabase.from("payments").select("*")])
+    const remoteInvoices: Invoice[] = Array.isArray(inv?.data)
+      ? inv.data.map((r: any) => r.data).filter((d: any) => d && d.id && d.number && Array.isArray(d.items))
+      : []
+    const remotePayments: Payment[] = Array.isArray(pay?.data) ? pay.data.map(rowToPayment) : []
+    if (remoteInvoices.length === 0 && remotePayments.length === 0) return
+    const invIds = new Set(remoteInvoices.map((i) => i.id))
+    const payIds = new Set(remotePayments.map((p) => p.id))
+    commit({
+      invoices: [...remoteInvoices, ...state.invoices.filter((i) => !invIds.has(i.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      payments: [...remotePayments, ...state.payments.filter((p) => !payIds.has(p.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    })
+  } catch (error) {
+    console.error("Could not refresh billing data", error)
+  }
 }
 
 export const getBilling = () => state
@@ -258,7 +310,7 @@ export function deleteDraft(id: string) {
   const cur = state.invoices.find((i) => i.id === id)
   if (!cur || cur.state !== "draft" || paymentsFor(state.payments, id).length > 0) return false
   commit({ ...state, invoices: state.invoices.filter((i) => i.id !== id) })
-  if (isSupabaseConfigured) Promise.resolve(supabase.from("invoices").delete().eq("id", id)).catch(() => undefined)
+  if (isSupabaseConfigured) Promise.resolve(supabase.from("invoices").delete().eq("id", id)).catch((e) => console.error("Billing sync failed", e))
   return true
 }
 
@@ -279,7 +331,7 @@ export function addPayment(invoiceId: string, input: PaymentInput): { ok: true; 
     createdAt: new Date().toISOString(),
   }
   commit({ ...state, payments: [payment, ...state.payments] })
-  mirror(invoiceId)
+  mirror(invoiceId, payment)
   return { ok: true, payment }
 }
 

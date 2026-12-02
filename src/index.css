@@ -1587,3 +1587,10 @@ a.table-row > span { min-width: 0 }
   .print-only th, .print-only td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #bbb }
   .print-only .print-totals { text-align: right }
 }
+
+/* layout polish for money figures + print chrome */
+.stats-grid.money .stat strong { font-size: 21px; white-space: nowrap }
+.report-bars b, .payment-list b, .report-cols span { white-space: nowrap }
+@media print {
+  .topbar, .sidebar, aside, header, footer, .theme-toggle, .app-footer { display: none !important }
+}

@@ -14,6 +14,8 @@ import {
   outstandingForPatient,
   paidForPatient,
   paidOf,
+  paymentToRow,
+  rowToPayment,
   resetBilling,
   round2,
   statusOf,
@@ -162,5 +164,17 @@ describe("overdue and patient totals", () => {
     voidInvoice(a.id)
     expect(outstandingForPatient(getBilling(), "ahmed-ali")).toBe(500)
     expect(paidForPatient(getBilling(), "ahmed-ali")).toBe(0)
+  })
+})
+
+describe("supabase row mapping", () => {
+  it("maps payments to the ledger table's allowed methods and back", () => {
+    const inv = createInvoice({ ...base, issue: true })
+    const res = addPayment(inv.id, { amount: 100, method: "transfer", date: "2026-11-30", note: "ref 42" })
+    if (!res.ok) throw new Error("payment failed")
+    const row = paymentToRow(res.payment)
+    expect(row).toMatchObject({ invoice_id: inv.id, amount: 100, method: "Bank transfer", received_at: "2026-11-30" })
+    expect(rowToPayment({ ...row, created_at: "2026-11-30T10:00:00Z" })).toMatchObject({ amount: 100, method: "transfer", date: "2026-11-30", note: "ref 42" })
+    expect(rowToPayment({ ...row, method: "Wallet" }).method).toBe("transfer")
   })
 })

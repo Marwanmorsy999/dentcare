@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router"
 import { Ban, CalendarDays, CircleDollarSign, Download, FileText } from "lucide-react"
 import { Button, Card, Field, Notice, PageTitle } from "../components/ui"
 import { useAppointments } from "../app/appointments"
-import { useBilling } from "../app/billing"
+import { refreshBilling, useBilling } from "../app/billing"
 import { shortDate, todayISO, useNow } from "../app/clock"
 import { hoursFor, money, usePractice } from "../app/practice"
 import { buildReport, rangeFor, reportToCsv, type DateRange, type RangePreset, type Report } from "../app/reports"
@@ -82,6 +82,9 @@ export function ReportsPage() {
   const { invoices, payments } = useBilling()
   const appointments = useAppointments()
   useNow(60_000)
+  useEffect(() => {
+    refreshBilling()
+  }, [])
   const today = todayISO()
   const [preset, setPreset] = useState<RangePreset>("30d")
   const [custom, setCustom] = useState<DateRange>({ from: rangeFor("30d", today).from, to: today })
@@ -154,7 +157,7 @@ export function ReportsPage() {
         </div>
       ) : (
         <>
-          <div className="stats-grid">
+          <div className="stats-grid money">
             <Stat tone="green" icon={CircleDollarSign} value={money(report.collected)} label="Collected" hint={`${report.paymentCount} payment${report.paymentCount === 1 ? "" : "s"}`} />
             <Stat tone="blue" icon={FileText} value={money(report.invoicedTotal)} label="Invoiced" hint={`${report.invoiceCount} invoice${report.invoiceCount === 1 ? "" : "s"} issued`} />
             <Stat tone="amber" icon={CircleDollarSign} value={money(report.outstanding)} label="Outstanding" hint="All open invoices, today" />

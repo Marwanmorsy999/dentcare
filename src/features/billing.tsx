@@ -10,6 +10,7 @@ import {
   createInvoice,
   deleteDraft,
   getBilling,
+  refreshBilling,
   invoiceForAppointment,
   invoicesForPatient,
   isOverdue,
@@ -118,6 +119,9 @@ type StatusFilter = "all" | "open" | "overdue" | InvoiceStatus
 
 export function InvoicesPage() {
   usePractice()
+  useEffect(() => {
+    refreshBilling()
+  }, [])
   const navigate = useNavigate()
   const { invoices, payments } = useBilling()
   const [status, setStatus] = useState<StatusFilter>("all")
@@ -164,7 +168,7 @@ export function InvoicesPage() {
           </Button>
         }
       />
-      <div className="stats-grid">
+      <div className="stats-grid money">
         <Stat tone="green" icon={CircleDollarSign} value={money(collectedMonth)} label="Collected this month" hint="Payments received" />
         <Stat tone="blue" icon={FileText} value={money(outstanding)} label="Outstanding" hint={`${issued.filter((i) => balanceOf(i, payments) > 0).length} open invoices`} />
         <Stat tone="amber" icon={Ban} value={money(overdueAmount)} label="Overdue" hint={overdue.length ? `${overdue.length} past due date` : "Nothing overdue"} />
@@ -244,6 +248,9 @@ export function InvoicesPage() {
 
 export function PatientInvoices({ patient }: { patient: Patient }) {
   usePractice()
+  useEffect(() => {
+    refreshBilling()
+  }, [])
   const state = useBilling()
   const mine = invoicesForPatient(state, patient.slug)
   const outstanding = outstandingForPatient(state, patient.slug)
@@ -534,6 +541,9 @@ export function InvoiceDetail() {
   const navigate = useNavigate()
   const practice = usePractice()
   const { invoices, payments } = useBilling()
+  useEffect(() => {
+    refreshBilling()
+  }, [])
   const inv = invoices.find((i) => i.id === invoiceId)
   const [confirm, setConfirm] = useState<"" | "void" | "delete">("")
 
