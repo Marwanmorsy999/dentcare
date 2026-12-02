@@ -69,7 +69,6 @@ import {
   useAppointments,
 } from "./app/appointments"
 import { money, usePractice } from "./app/practice"
-import { createInvoice, invoiceBalance, invoicePaid, recordPayment, refreshBilling, useBilling } from "./app/billing"
 import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
 import xrayRight from "./assets/images/xray-right-bitewing.webp"
 import xrayLeft from "./assets/images/xray-left-bitewing.webp"
@@ -86,8 +85,10 @@ import {
   roleAccess,
   saveAdminSettings,
   saveAdminUsers,
+  type AdminRole,
   type AdminSettings,
   type AdminUser,
+  type AuditEvent,
 } from "./app/admin"
 import {
   allergiesText,
@@ -102,6 +103,11 @@ import {
   updatePatient,
   type Patient,
 } from "./app/patients"
+import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./features/billing"
+import { ReportsPage } from "./features/reports"
+import { balanceOf, isOverdue, useBilling, useBillingSync } from "./app/billing"
+
+export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
 
 function downloadTextFile(fileName: string, content: string) {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
@@ -567,6 +573,10 @@ export function Dashboard() {
     .sort((a, b) => a.time.localeCompare(b.time))
   const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
   const pending = requestsOf(list)
+  const billing = useBilling()
+  useBillingSync()
+  const unpaidInvoices = billing.invoices.filter((i) => i.state === "issued" && balanceOf(i, billing.payments) > 0).length
+  const overdueInvoices = billing.invoices.filter((i) => isOverdue(i, billing.payments, today)).length
   const plans = readStoredPlans()
   const accepted = plans.filter((p) => p.status === "Accepted")
   const baselinePlans = patients.filter((p) => p.populated).length
@@ -684,6 +694,12 @@ export function Dashboard() {
           <div className="follow">
             <b>{recallsDue}</b>
             <span>Recall appointments due</span>
+          </div>
+          <div className="follow">
+            <b>{unpaidInvoices}</b>
+            <span>
+              Invoices with a balance{overdueInvoices ? ` · ${overdueInvoices} overdue` : ""}
+            </span>
           </div>
         </Card>
         <Card className="span-2">
@@ -1230,11 +1246,13 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
         if (!canEdit || !isSupabaseConfigured) return
         if (saveTimer) clearTimeout(saveTimer)
         saveTimer = setTimeout(() => {
-          supabase.from("dental_charts").upsert({
-            patient_slug: patient!.slug,
-            chart_data: getStatusChart(),
-            updated_at: new Date().toISOString(),
-          }, { onConflict: "patient_slug" }).catch((error) => {
+          Promise.resolve(
+            supabase.from("dental_charts").upsert({
+              patient_slug: patient!.slug,
+              chart_data: getStatusChart(),
+              updated_at: new Date().toISOString(),
+            }, { onConflict: "patient_slug" }),
+          ).catch((error: unknown) => {
             setChartError(error instanceof Error ? error.message : "Dental chart could not be saved.")
           })
         }, 800)
@@ -2153,124 +2171,17 @@ export function ManageAppointment() {
 }
 
 export function BillingPage() {
-  const patient = usePatientContext() ?? portalPatient
-  const { invoices, payments } = useBilling()
-  const practice = usePractice()
-  const [description, setDescription] = useState("")
-  const [quantity, setQuantity] = useState("1")
-  const [unitPrice, setUnitPrice] = useState("")
-  const [discount, setDiscount] = useState("0")
-  const [dueAt, setDueAt] = useState("")
-  const [notes, setNotes] = useState("")
-  const [selectedInvoice, setSelectedInvoice] = useState("")
-  const [paymentAmount, setPaymentAmount] = useState("")
-  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "Card" | "Bank transfer" | "Wallet" | "Other">("Cash")
-  const [reference, setReference] = useState("")
-  const [message, setMessage] = useState("")
-  const [error, setError] = useState("")
-  useEffect(() => { refreshBilling().catch((err) => setError(err?.message || "Could not load billing data.")) }, [])
-  const patientInvoices = patient ? invoices.filter((invoice) => invoice.patientSlug === patient.slug) : invoices
-  const activeInvoice = invoices.find((invoice) => invoice.id === selectedInvoice)
-  const fmt = (value: number) => money(value, practice.currency)
-  async function issueInvoice() {
-    setError(""); setMessage("")
-    try {
-      if (!patient) throw new Error("Choose a patient before creating an invoice.")
-      const q = Number(quantity), price = Number(unitPrice), off = Number(discount)
-      const invoice = await createInvoice({
-        patientSlug: patient.slug, patientName: patient.name,
-        issuedAt: new Date().toISOString().slice(0,10), dueAt: dueAt || new Date(Date.now()+14*86400000).toISOString().slice(0,10),
-        currency: practice.currency, lines: [{ description, quantity: q, unitPrice: price }],
-        subtotal: q*price, discount: off, total: q*price-off, notes,
-      })
-      setDescription(""); setUnitPrice(""); setDiscount("0"); setNotes("")
-      setSelectedInvoice(invoice.id); setMessage(`Invoice ${invoice.number} issued.`)
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not create invoice.") }
-  }
-  async function addPayment() {
-    setError(""); setMessage("")
-    try {
-      if (!activeInvoice) throw new Error("Select an invoice first.")
-      await recordPayment({ invoiceId: activeInvoice.id, amount: Number(paymentAmount), method: paymentMethod, reference: reference.trim(), receivedAt: new Date().toISOString(), notes: "" })
-      setMessage("Payment recorded in the billing ledger."); setPaymentAmount(""); setReference("")
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not record payment.") }
-  }
-  return <>
-    <PageTitle title="Billing" subtitle={patient ? `Patient account · ${patient.name}` : "Practice invoices and payments"} />
-    {error && <Notice tone="warning">{error}</Notice>}
-    {message && <Notice tone="success">{message}</Notice>}
-    <div className="stats-grid">
-      <StatCard icon={FileText} value={String(patientInvoices.length)} label="Invoices" hint="Invoices in this view" tone="blue" />
-      <StatCard icon={CircleDollarSign} value={fmt(patientInvoices.reduce((s,i)=>s+i.total,0))} label="Invoiced" hint="Excludes void invoices" tone="green" />
-      <StatCard icon={Check} value={fmt(patientInvoices.reduce((s,i)=>s+invoicePaid(i.id),0))} label="Collected" hint="Recorded payments" tone="gold" />
-      <StatCard icon={Clock} value={fmt(patientInvoices.reduce((s,i)=>s+invoiceBalance(i),0))} label="Outstanding" hint="Remaining balance" tone="amber" />
-    </div>
-    <div className="content-grid wide-left">
-      <Card>
-        <SectionHead title="Create invoice" />
-        {patient ? <Notice tone="info">Bill to {patient.name} · {patient.id}</Notice> : <Notice tone="warning">Select a patient from the Patient register before creating an invoice.</Notice>}
-        <Field label="Description" value={description} onChange={(e)=>setDescription(e.target.value)} placeholder="Consultation, cleaning, restoration…" />
-        <div className="detail-grid">
-          <Field label="Quantity" inputMode="decimal" value={quantity} onChange={(e)=>setQuantity(e.target.value)} />
-          <Field label={`Unit price (${practice.currency})`} inputMode="decimal" value={unitPrice} onChange={(e)=>setUnitPrice(e.target.value)} placeholder="0.00" />
-          <Field label="Discount" inputMode="decimal" value={discount} onChange={(e)=>setDiscount(e.target.value)} />
-          <Field label="Due date" type="date" value={dueAt} onChange={(e)=>setDueAt(e.target.value)} />
-        </div>
-        <Field label="Notes" value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="Optional invoice notes" />
-        <div className="form-actions"><Button disabled={!patient || !description.trim() || !unitPrice || Number(quantity)<=0 || Number(unitPrice)<0} onClick={issueInvoice}>Create & issue invoice</Button></div>
-      </Card>
-      <Card>
-        <SectionHead title="Record payment" />
-        <label className="field"><span>Invoice</span><select value={selectedInvoice} onChange={(e)=>setSelectedInvoice(e.target.value)}><option value="">Choose an issued invoice</option>{invoices.filter(i=>i.status!=="Draft"&&i.status!=="Void"&&invoiceBalance(i)>0).map(i=><option key={i.id} value={i.id}>{i.number} · {i.patientName} · {fmt(invoiceBalance(i))} due</option>)}</select></label>
-        {activeInvoice && <Notice tone="info">Outstanding balance: {fmt(invoiceBalance(activeInvoice))}</Notice>}
-        <Field label={`Amount received (${practice.currency})`} value={paymentAmount} onChange={(e)=>setPaymentAmount(e.target.value)} placeholder="0.00" />
-        <label className="field"><span>Payment method</span><select value={paymentMethod} onChange={(e)=>setPaymentMethod(e.target.value as typeof paymentMethod)}>{["Cash","Card","Bank transfer","Wallet","Other"].map(m=><option key={m}>{m}</option>)}</select></label>
-        <Field label="Transaction reference" value={reference} onChange={(e)=>setReference(e.target.value)} placeholder="Optional reference / receipt number" />
-        <div className="form-actions"><Button disabled={!activeInvoice || !paymentAmount || Number(paymentAmount)<=0} onClick={addPayment}>Record payment</Button></div>
-        <small className="body-copy">Record only payments actually received. Payments are immutable ledger entries; corrections should be handled as a separate refund workflow.</small>
-      </Card>
-    </div>
-    <Card>
-      <SectionHead title="Invoice register" action={`${patientInvoices.length} records`} />
-      {patientInvoices.length===0 ? <Notice tone="info">No invoices yet. Create the first invoice above.</Notice> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice</th><th>Patient</th><th>Issued</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>{patientInvoices.map(i=><tr key={i.id}><td><strong>{i.number}</strong></td><td>{i.patientName}</td><td>{i.issuedAt}</td><td>{fmt(i.total)}</td><td>{fmt(invoicePaid(i.id))}</td><td>{fmt(invoiceBalance(i))}</td><td><Badge tone={i.status==="Paid"?"green":i.status==="Void"?"gray":i.status==="Partially paid"?"blue":"amber"}>{i.status}</Badge></td><td><Button size="sm" variant="secondary" onClick={()=>setSelectedInvoice(i.id)}>Select</Button></td></tr>)}</tbody></table></div>}
-    </Card>
-    <Card>
-      <SectionHead title="Recent payments" action={`${payments.length} entries`} />
-      {payments.length===0 ? <Notice tone="info">No payments recorded yet.</Notice> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th>Amount</th></tr></thead><tbody>{payments.filter(p=>patientInvoices.some(i=>i.id===p.invoiceId)).map(p=>{const i=invoices.find(x=>x.id===p.invoiceId);return <tr key={p.id}><td>{new Date(p.receivedAt).toLocaleString()}</td><td>{i?.number??p.invoiceId}</td><td>{p.method}</td><td>{p.reference||"—"}</td><td>{fmt(p.amount)}</td></tr>})}</tbody></table></div>}
-    </Card>
-  </>
-}
-
-export function ReportsPage() {
-  const { invoices, payments } = useBilling()
-  const practice = usePractice()
-  useEffect(() => { refreshBilling() }, [])
-  const valid = invoices.filter(i=>i.status!=="Void")
-  const collected = payments.reduce((sum,p)=>sum+p.amount,0)
-  const outstanding = valid.reduce((sum,i)=>sum+invoiceBalance(i),0)
-  const thisMonth = new Date().toISOString().slice(0,7)
-  const monthly = payments.filter(p=>p.receivedAt.slice(0,7)===thisMonth).reduce((sum,p)=>sum+p.amount,0)
-  const byMethod = ["Cash","Card","Bank transfer","Wallet","Other"].map(method=>({method,amount:payments.filter(p=>p.method===method).reduce((sum,p)=>sum+p.amount,0)}))
-  const fmt=(value:number)=>money(value,practice.currency)
-  function exportCsv() {
-    const rows=[["Invoice","Patient","Issued","Due","Status","Total","Paid","Balance"],...valid.map(i=>[i.number,i.patientName,i.issuedAt,i.dueAt,i.status,String(i.total),String(invoicePaid(i.id)),String(invoiceBalance(i))])]
-    const csv=rows.map(row=>row.map(cell=>`"${String(cell).replace(/"/g,'""')}"`).join(",")).join("\r\n")
-    downloadTextFile(`dentcare-financial-report-${thisMonth}.csv`,csv)
-  }
-  return <>
-    <PageTitle title="Financial reports" subtitle="Live summaries calculated from issued invoices and recorded payments" action={<Button variant="secondary" onClick={exportCsv}><Download size={16}/> Export invoices CSV</Button>} />
-    <div className="stats-grid">
-      <StatCard icon={FileText} value={String(valid.length)} label="Valid invoices" hint="Drafts and voids excluded" tone="blue" />
-      <StatCard icon={CircleDollarSign} value={fmt(valid.reduce((s,i)=>s+i.total,0))} label="Invoiced revenue" hint="Issued invoice totals" tone="green" />
-      <StatCard icon={Check} value={fmt(collected)} label="Collected payments" hint="All recorded payments" tone="gold" />
-      <StatCard icon={Clock} value={fmt(outstanding)} label="Outstanding" hint="Unpaid invoice balances" tone="amber" />
-    </div>
-    <div className="content-grid">
-      <Card><SectionHead title="Collection this month" /><strong className="report-number">{fmt(monthly)}</strong><p className="body-copy">Payments received during {new Date().toLocaleDateString(undefined,{month:"long",year:"numeric"})}.</p></Card>
-      <Card><SectionHead title="Payment methods" />{byMethod.map(row=><div className="report-row" key={row.method}><span>{row.method}</span><strong>{fmt(row.amount)}</strong></div>)}</Card>
-    </div>
-    <Card><SectionHead title="Patient balances" /><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Invoices</th><th>Invoiced</th><th>Collected</th><th>Balance</th></tr></thead><tbody>{Array.from(new Set(valid.map(i=>i.patientSlug))).map(slug=>{const list=valid.filter(i=>i.patientSlug===slug);const paid=list.reduce((s,i)=>s+invoicePaid(i.id),0);return <tr key={slug}><td>{list[0].patientName}</td><td>{list.length}</td><td>{fmt(list.reduce((s,i)=>s+i.total,0))}</td><td>{fmt(paid)}</td><td>{fmt(list.reduce((s,i)=>s+invoiceBalance(i),0))}</td></tr>})}</tbody></table></div>{valid.length===0&&<Notice tone="info">Reports will populate when invoices are issued and payments are recorded.</Notice>}</Card>
-  </>
+  const { patientId } = useParams()
+  const patient = usePatientContext()
+  if (!patientId) return <InvoicesPage />
+  if (!patient) return <NoPatientSelected purpose="billing" />
+  return (
+    <>
+      <PageTitle title="Billing" subtitle={`Billing / ${patient.name}`} />
+      <PatientHeader patient={patient} allergy={false} active="Billing" />
+      <PatientInvoices patient={patient} />
+    </>
+  )
 }
 
 type ImagingItem = {
@@ -2872,7 +2783,7 @@ export function MyAppointments() {
   const up = upcoming(mine)
   const requestsMine = mine.filter((a) => a.status === "Requested").sort((a, b) => a.date.localeCompare(b.date))
   const past = mine
-    .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || (isLive(a) && !up.includes(a)))
+    .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || a.status === "No-show" || (isLive(a) && !up.includes(a)))
     .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)))
   const shown = activeTab === "upcoming" ? up : activeTab === "past" ? past : requestsMine
   const next = up[0]
@@ -2982,6 +2893,7 @@ export function RequestAppointment() {
     agreed: false,
   })
   const [submitted, setSubmitted] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   if (!portalPatient) {
     return <NoPatientSelected purpose="request appointment" />

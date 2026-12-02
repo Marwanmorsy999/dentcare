@@ -11,6 +11,7 @@
     "format": "oxfmt src scripts vite.config.ts",
     "scope:odontogram": "node scripts/scope-odontogram-css.mjs",
     "prebuild": "node scripts/scope-odontogram-css.mjs",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },

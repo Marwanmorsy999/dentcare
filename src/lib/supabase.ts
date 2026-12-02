@@ -160,6 +160,7 @@ class QueryBuilder<T = any> {
   private ascending = true
   private limitCount: number | null = null
   private singleRow = false
+  private upsertConflict = "id"
   constructor(table: string) { this.table = table }
   select(columns = "*") { this.mode = "select"; this.columns = columns; return this }
   insert(rows: unknown) { this.mode = "insert"; this.payload = rows; return this }
