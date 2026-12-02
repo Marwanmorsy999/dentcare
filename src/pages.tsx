@@ -99,6 +99,11 @@ import {
   updatePatient,
   type Patient,
 } from "./app/patients"
+import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./features/billing"
+import { ReportsPage } from "./features/reports"
+import { balanceOf, isOverdue, outstandingForPatient, paidForPatient, useBilling } from "./app/billing"
+
+export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
 
 function downloadTextFile(fileName: string, content: string) {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
@@ -572,6 +577,9 @@ export function Dashboard() {
     .sort((a, b) => a.time.localeCompare(b.time))
   const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
   const pending = requestsOf(list)
+  const billing = useBilling()
+  const unpaidInvoices = billing.invoices.filter((i) => i.state === "issued" && balanceOf(i, billing.payments) > 0).length
+  const overdueInvoices = billing.invoices.filter((i) => isOverdue(i, billing.payments, today)).length
   const plans = readStoredPlans()
   const accepted = plans.filter((p) => p.status === "Accepted")
   const baselinePlans = patients.filter((p) => p.populated).length
@@ -689,6 +697,12 @@ export function Dashboard() {
           <div className="follow">
             <b>{recallsDue}</b>
             <span>Recall appointments due</span>
+          </div>
+          <div className="follow">
+            <b>{unpaidInvoices}</b>
+            <span>
+              Invoices with a balance{overdueInvoices ? ` · ${overdueInvoices} overdue` : ""}
+            </span>
           </div>
         </Card>
         <Card className="span-2">
@@ -1984,13 +1998,17 @@ export function TreatmentPlan() {
 }
 function PlanSummary() {
   const navigate = useNavigate()
+  const billing = useBilling()
+  const planPatient = usePatientContext() ?? portalPatient
+  const paid = planPatient ? paidForPatient(billing, planPatient.slug) : 0
+  const owed = planPatient ? outstandingForPatient(billing, planPatient.slug) : 0
 
   return (
     <Card>
       <SectionHead title="Plan summary" />
       <Info label="Total estimated cost" value={money(370.00)} />
-      <Info label="Paid to date" value={money(0.00)} />
-      <Info label="Estimated balance" value={money(370.00)} />
+      <Info label="Paid to date" value={money(paid)} />
+      <Info label="Invoices outstanding" value={money(owed)} />
       <hr />
       <h3>Follow-up scheduling</h3>
       <p>
@@ -2413,274 +2431,15 @@ export function ManageAppointment() {
 }
 
 export function BillingPage() {
-  const [recorded, setRecorded] = useState(false)
-  const [ref, setRef] = useState("")
-  const [receiptIssued, setReceiptIssued] = useState(false)
-  const [savedInvoices, setSavedInvoices] = useState<any[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("dentcare-invoices") ?? "[]")
-    } catch {
-      return []
-    }
-  })
-  const patient = usePatientContext() ?? portalPatient
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return
-    let cancelled = false
-    supabase
-      .from("invoices")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
-        if (cancelled || !Array.isArray(data)) return
-        setSavedInvoices(data)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
- 
-  function previewInvoice() {
-    if (!patient) {
-      return
-    }
-    downloadTextFile(
-      "invoice-preview-INV-2026-1284.txt",
-      [
-        "Invoice preview: INV-2026-1284",
-        `Patient: ${patient.name} (${patient.id})`,
-        "Procedure: Composite restoration (tooth 16)",
-        `Amount: ${money(180.00)}`,
-        `Status: ${recorded ? "Payment recorded" : "Draft unpaid"}`,
-      ].join("\n"),
-    )
-  }
-
-  function issueReceipt() {
-    if (!patient) {
-      return
-    }
-    downloadTextFile(
-      "receipt-INV-2026-1284.txt",
-      [
-        "Receipt",
-        "Invoice: INV-2026-1284",
-        `Patient: ${patient.name}`,
-        `Amount received: ${money(180.00)}`,
-        `Reference: ${ref}`,
-      ].join("\n"),
-    )
-    setReceiptIssued(true)
-  }
-
-  if (!patient) {
-    return <NoPatientSelected purpose="billing" />
-  }
-  if (!patient.populated) {
-    return (
-      <>
-        <PageTitle
-          title="Manage billing"
-          subtitle={`Billing / ${patient.name} / Nothing invoiced`}
-        />
-        <PatientHeader patient={patient} allergy={false} active="Billing" />
-        <EmptyRecord
-          patient={patient}
-          area="Invoice"
-          actionTo={`/patients/${patient.slug}/treatment-plan`}
-          actionLabel="Open treatment plan"
-        />
-      </>
-    )
-  }
-
+  const { patientId } = useParams()
+  const patient = usePatientContext()
+  if (!patientId) return <InvoicesPage />
+  if (!patient) return <NoPatientSelected purpose="billing" />
   return (
     <>
-      {savedInvoices.length > 0 && (
-        <Notice tone="info">
-          {savedInvoices.length} saved invoice(s) on record.
-        </Notice>
-      )}
-      <PageTitle
-        title="Manage billing"
-        subtitle={`Billing / ${patient.name} / Draft invoice INV-2026-1284`}
-        action={
-          <Button variant="secondary" onClick={previewInvoice}>
-            <FileText size={16} /> Preview invoice
-          </Button>
-        }
-      />
+      <PageTitle title="Billing" subtitle={`Billing / ${patient.name}`} />
       <PatientHeader patient={patient} allergy={false} active="Billing" />
-      {receiptIssued && (
-        <Notice tone="success">Receipt issued and downloaded.</Notice>
-      )}
-      <div className="content-grid wide-left" key={patient.slug}>
-        <Card>
-          <div className="section-head">
-            <h2>Patient invoice · INV-2026-1284</h2>
-            <Badge tone="amber">Draft · unpaid</Badge>
-          </div>
-          <div className="detail-grid">
-            <Info label="Bill to" value={`${patient.name} · ${patient.id}`} />
-            <Info label="Invoice date" value="08 Oct 2026" />
-          </div>
-          <small
-            style={{
-              color: "var(--muted)",
-              display: "block",
-              marginBottom: 10,
-            }}
-          >
-            {patient.address} · {patient.email}
-          </small>
-          <div className="invoice-row head">
-            <span>Procedure</span>
-            <span>Tooth</span>
-            <span>Qty</span>
-            <span>Fee</span>
-            <span>Line total</span>
-          </div>
-          <div className="invoice-row">
-            <strong>Composite restoration · scheduled 08 Oct, 09:30</strong>
-            <span>16</span>
-            <span>1</span>
-            <span>{money(180)}</span>
-            <strong>{money(180)}</strong>
-          </div>
-          <div className="invoice-total">
-            <Info label="Subtotal" value={money(180)} />
-            <Info label="Draft invoice total" value={money(180.00)} />
-            <Info
-              label="Payment recorded"
-              value={recorded ? money(180.00) : money(0.00)}
-            />
-          </div>
-          <Notice tone="warning">
-            Scheduled procedure only; treatment has not been completed. This
-            draft is not an issued invoice or receipt.
-          </Notice>
-          <h3>Whole treatment plan estimate · TP-2026-084</h3>
-          <div
-            className="table-head"
-            style={{ gridTemplateColumns: "2fr 80px 90px", fontSize: 8 }}
-          >
-            <span>Other planned / scheduled procedures</span>
-            <span>Tooth</span>
-            <span>Estimate</span>
-          </div>
-          {procedures.slice(1).map((p) => (
-            <div className="estimate" key={p[0]}>
-              <span>
-                {p[0]} · {p[4]}
-              </span>
-              <span>{p[1]}</span>
-              <strong>{p[2]}</strong>
-            </div>
-          ))}
-          <small className="body-copy">
-            Whole plan {money(370)} = this visit {money(180)} + remaining estimate{" "}
-            {money(190)}. Not all procedures are invoiced.
-          </small>
-        </Card>
-        <Card>
-          <SectionHead title="Payment & receipt" />
-          <Info label="Whole-plan estimated total" value={money(370.00)} />
-          <div className="detail-grid">
-            <Info label="Paid to date" value={recorded ? money(180.00) : money(0.00)} />
-            <Info
-              label="Estimated balance"
-              value={recorded ? money(190.00) : money(370.00)}
-            />
-          </div>
-          <small className="body-copy">
-            {usePractice().currency} · Amounts as quoted
-          </small>
-          <Field label="Payment amount" defaultValue={money(180.00)} />
-          <SelectField label="Payment method">
-            <option>Card</option>
-            <option>Cash</option>
-            <option>Bank transfer</option>
-          </SelectField>
-          <Field
-            label="Reference"
-            placeholder="Enter terminal / transaction reference"
-            value={ref}
-            onChange={(e) => setRef(e.target.value)}
-          />
-          <Notice tone="info">
-            Payment has not been received. Record payment only after an actual
-            transaction and invoice review.
-          </Notice>
-          <div className="form-actions">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setRef("")
-                setRecorded(false)
-                setReceiptIssued(false)
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={recorded || !ref.trim()}
-              onClick={() => {
-                setRecorded(true)
-                const invoice = {
-                  id: `INV-${Date.now()}`,
-                  patient_slug: patient!.slug,
-                  amount: 180,
-                  status: "Paid",
-                  reference: ref.trim(),
-                  data: { ref: ref.trim() },
-                }
-                try {
-                  const existing = JSON.parse(
-                    localStorage.getItem("dentcare-invoices") ?? "[]",
-                  )
-                  localStorage.setItem(
-                    "dentcare-invoices",
-                    JSON.stringify([invoice, ...existing]),
-                  )
-                } catch {
-                  localStorage.setItem(
-                    "dentcare-invoices",
-                    JSON.stringify([invoice]),
-                  )
-                }
-                if (isSupabaseConfigured) {
-                  supabase
-                    .from("invoices")
-                    .insert(invoice)
-                    .then(() => undefined)
-                    .catch(() => undefined)
-                }
-              }}
-            >
-              Record payment
-            </Button>
-          </div>
-          <hr />
-          <Button
-            variant="secondary"
-            className="wide"
-            disabled={!recorded}
-            onClick={issueReceipt}
-          >
-            <CircleDollarSign size={16} /> Issue receipt
-          </Button>
-          {!recorded && (
-            <small
-              className="body-copy"
-              style={{ textAlign: "center", display: "block" }}
-            >
-              Receipt becomes available after payment is recorded. No payment or
-              completion is implied by this draft.
-            </small>
-          )}
-        </Card>
-      </div>
+      <PatientInvoices patient={patient} />
     </>
   )
 }
@@ -3311,7 +3070,7 @@ export function MyAppointments() {
   const up = upcoming(mine)
   const requestsMine = mine.filter((a) => a.status === "Requested").sort((a, b) => a.date.localeCompare(b.date))
   const past = mine
-    .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || (isLive(a) && !up.includes(a)))
+    .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || a.status === "No-show" || (isLive(a) && !up.includes(a)))
     .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)))
   const shown = activeTab === "upcoming" ? up : activeTab === "past" ? past : requestsMine
   const next = up[0]
@@ -3519,6 +3278,7 @@ export function RequestAppointment() {
 }
 
 export function MyTreatmentPlan() {
+  const billing = useBilling()
   if (!portalPatient) {
     return <NoPatientSelected purpose="my treatment plan" />
   }
@@ -3575,8 +3335,8 @@ export function MyTreatmentPlan() {
           <SectionHead title="Costs & next steps" />
           <Info label="Total estimated cost" value={money(370.00)} />
           <div className="detail-grid">
-            <Info label="Paid to date" value={money(0.00)} />
-            <Info label="Estimated balance" value={money(370.00)} />
+            <Info label="Paid to date" value={money(portalPatient ? paidForPatient(billing, portalPatient.slug) : 0)} />
+            <Info label="Invoices outstanding" value={money(portalPatient ? outstandingForPatient(billing, portalPatient.slug) : 0)} />
           </div>
           <h3>Next appointment · today</h3>
           <strong>Composite restoration · tooth 16</strong>

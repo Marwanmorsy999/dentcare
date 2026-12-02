@@ -22,6 +22,7 @@ import {
 } from "../app/appointments"
 import { addMinutes, dayLabel, longDate, nowHM, todayISO, useNow } from "../app/clock"
 import { findPatient, patients, type Patient } from "../app/patients"
+import { invoiceForAppointment, useBilling } from "../app/billing"
 import { DAY_NAMES, DAY_KEYS, getPractice, hoursFor } from "../app/practice"
 
 /** 15-minute start times inside the practice's opening hours for a date. */
@@ -59,7 +60,7 @@ const dayName = (iso: string) => {
 }
 
 const tone = (s: ApptStatus): "blue" | "green" | "amber" | "red" | "gray" =>
-  s === "Confirmed" ? "green" : s === "Scheduled" ? "blue" : s === "Requested" ? "amber" : s === "Completed" ? "gray" : "red"
+  s === "Confirmed" ? "green" : s === "Scheduled" ? "blue" : s === "Requested" ? "amber" : s === "Completed" ? "gray" : s === "No-show" ? "amber" : "red"
 
 function SectionTitle({ title, meta }: { title: string; meta?: string }) {
   return (
@@ -249,6 +250,9 @@ function PatientLink({ a }: { a: Appointment }) {
 
 function Row({ a, onEdit, showDay }: { a: Appointment; onEdit?: (a: Appointment) => void; showDay?: boolean }) {
   const live = isLive(a)
+  const billing = useBilling()
+  const invoice = a.status === "Completed" ? invoiceForAppointment(billing, a.id) : undefined
+  const started = a.date < todayISO() || (a.date === todayISO() && a.time <= nowHM())
   return (
     <li className={`agenda-row ${a.status.toLowerCase()}`}>
       <div className="agenda-time">
@@ -285,6 +289,11 @@ function Row({ a, onEdit, showDay }: { a: Appointment; onEdit?: (a: Appointment)
             <Button variant="secondary" onClick={() => updateAppointment(a.id, { status: "Completed" })}>
               Complete
             </Button>
+            {started && (
+              <Button variant="ghost" onClick={() => updateAppointment(a.id, { status: "No-show" })}>
+                No-show
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => onEdit?.(a)}>
               Reschedule
             </Button>
@@ -293,7 +302,17 @@ function Row({ a, onEdit, showDay }: { a: Appointment; onEdit?: (a: Appointment)
             </Button>
           </>
         )}
-        {(a.status === "Cancelled" || a.status === "Declined" || a.status === "Completed") && (
+        {a.status === "Completed" &&
+          (invoice ? (
+            <Link className="btn btn-secondary" to={`/billing/${invoice.id}`}>
+              View invoice
+            </Link>
+          ) : (
+            <Link className="btn btn-secondary" to={`/billing/new?appointment=${a.id}`}>
+              Create invoice
+            </Link>
+          ))}
+        {(a.status === "Cancelled" || a.status === "Declined" || a.status === "Completed" || a.status === "No-show") && (
           <button type="button" className="icon-btn" aria-label="Remove from list" title="Remove" onClick={() => removeAppointment(a.id)}>
             <X size={15} />
           </button>
@@ -331,7 +350,7 @@ export function Appointments() {
     const up = upcoming(list).filter((a) => a.date > today)
     const reqs = requestsOf(list)
     const history = list
-      .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || (isLive(a) && a.date < today))
+      .filter((a) => a.status === "Completed" || a.status === "Cancelled" || a.status === "Declined" || a.status === "No-show" || (isLive(a) && a.date < today))
       .sort((a, b) => bySlot(b, a))
     return { today: todayList, upcoming: up, requests: reqs, history }
   }, [list, today, now])

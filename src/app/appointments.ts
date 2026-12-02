@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react"
 import { isSupabaseConfigured, supabase } from "../lib/supabase"
 import { addMinutes, dayLabel, nowHM, todayISO } from "./clock"
 
-export type ApptStatus = "Requested" | "Scheduled" | "Confirmed" | "Completed" | "Cancelled" | "Declined"
+export type ApptStatus = "Requested" | "Scheduled" | "Confirmed" | "Completed" | "Cancelled" | "Declined" | "No-show"
 
 export type Appointment = {
   id: string
