@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { Appointment } from "../appointments"
-import { addPayment, createInvoice, getBilling, resetBilling, voidInvoice } from "../billing"
+import type { Invoice, Payment } from "../billing"
 import { buildReport, daysIn, rangeFor, reportToCsv } from "../reports"
 import type { DayHours } from "../practice"
 
@@ -20,12 +20,44 @@ const appt = (o: Partial<Appointment>): Appointment => ({
   ...o,
 })
 
-function run(range = { from: "2026-11-01", to: today }, appointments: Appointment[] = []) {
-  const s = getBilling()
-  return buildReport({ invoices: s.invoices, payments: s.payments, appointments, clinicians: ["Dr A", "Dr B"], hoursFor, range, today })
+let invoices: Invoice[] = []
+let payments: Payment[] = []
+let seq = 0
+
+/** Fixture builders: an issued invoice and a payment, as they would come back from the database. */
+function createInvoice(o: { patientSlug: string; patientName: string; clinician?: string; items: { description: string; qty: number; unitPrice: number }[]; discount?: number; issue?: boolean; issueDate?: string; dueDate?: string }): Invoice {
+  const issueDate = o.issueDate ?? today
+  const i: Invoice = {
+    id: `inv-${++seq}`,
+    number: `DC-2026-${String(seq).padStart(5, "0")}`,
+    patientSlug: o.patientSlug,
+    patientName: o.patientName,
+    clinician: o.clinician,
+    items: o.items.map((it, k) => ({ id: `li-${seq}-${k}`, ...it })),
+    discount: o.discount ?? 0,
+    state: o.issue ? "issued" : "draft",
+    issueDate,
+    dueDate: o.dueDate ?? issueDate,
+    createdAt: `2026-11-01T00:00:${String(seq % 60).padStart(2, "0")}Z`,
+  }
+  invoices = [i, ...invoices]
+  return i
+}
+function addPayment(invoiceId: string, o: { amount: number; method: Payment["method"]; date?: string }) {
+  payments = [{ id: `pay-${++seq}`, invoiceId, amount: o.amount, method: o.method, date: o.date ?? today, createdAt: "2026-11-01T00:00:00Z" }, ...payments]
+}
+function voidInvoice(id: string) {
+  invoices = invoices.map((i) => (i.id === id ? { ...i, state: "void" as const } : i))
 }
 
-beforeEach(() => resetBilling())
+function run(range = { from: "2026-11-01", to: today }, appointments: Appointment[] = []) {
+  return buildReport({ invoices, payments, appointments, clinicians: ["Dr A", "Dr B"], hoursFor, range, today })
+}
+
+beforeEach(() => {
+  invoices = []
+  payments = []
+})
 
 describe("range helpers", () => {
   it("builds presets and day lists", () => {
@@ -55,7 +87,7 @@ describe("revenue aggregation", () => {
     const v = createInvoice({ patientSlug: "p4", patientName: "P4", items: [{ description: "Voided", qty: 1, unitPrice: 777 }], issue: true, issueDate: "2026-11-12" })
     addPayment(a.id, { amount: 400, method: "cash", date: "2026-11-11" })
     addPayment(b.id, { amount: 500, method: "card", date: "2026-11-13" })
-    voidInvoice(v.id) // unpaid, so it can be voided
+    voidInvoice(v.id)
 
     const r = run()
     expect(r.invoicedTotal).toBe(1500)

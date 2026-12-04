@@ -1,7 +1,4 @@
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
-export const ADMIN_USERS_KEY = "dentcare-admin-users"
-export const ADMIN_AUDIT_KEY = "dentcare-admin-audit"
-export const ADMIN_SETTINGS_KEY = "dentcare-admin-settings"
+import { supabase } from "../lib/supabase"
 export const ADMIN_DATA_EVENT = "dentcare-admin-data"
 
 export type AdminRole =
@@ -62,70 +59,12 @@ export const roleAccess: Record<AdminRole, AdminAccess> = {
   Patient: "Own information",
 }
 
-const seededUsers: AdminUser[] = [
-  {
-    id: "usr-mohamed-tareq",
-    name: "Dr Mohamed Tareq",
-    email: "mohamed.tareq@practice.example",
-    role: "Dentist",
-    access: "Clinical",
-    status: "Active",
-    secureSignIn: true,
-    lastActive: "Now",
-  },
-  {
-    id: "usr-fady-morkos",
-    name: "Fady Morkos",
-    email: "fady.morkos@practice.example",
-    role: "Receptionist",
-    access: "Operations",
-    status: "Active",
-    secureSignIn: true,
-    lastActive: "Now",
-  },
-  {
-    id: "usr-marwan-morsy",
-    name: "Marwan Morsy",
-    email: "marwan.morsy@practice.example",
-    role: "System admin",
-    access: "Administration",
-    status: "Active",
-    secureSignIn: true,
-    lastActive: "Now",
-  },
-  {
-    id: "usr-ahmed-ali",
-    name: "Ahmed Ali",
-    email: "ahmed.ali@example.com",
-    role: "Patient",
-    access: "Own information",
-    status: "Active",
-    secureSignIn: true,
-    lastActive: "Now",
-  },
-]
-
-const seededAudit: AuditEvent[] = []
-
 export const defaultAdminSettings: AdminSettings = {
   sessionTimeout: "30 minutes",
   requireSecureSignIn: true,
   notifyAccountChanges: true,
   notifyFailedSignIns: true,
   allowPatientPortal: true,
-}
-
-function readStored<T>(key: string, fallback: T): T {
-  const stored = localStorage.getItem(key)
-  if (!stored) {
-    return fallback
-  }
-
-  try {
-    return JSON.parse(stored) as T
-  } catch {
-    return fallback
-  }
 }
 
 function notifyAdminDataChanged() {
@@ -138,27 +77,11 @@ function withDerivedAccess(user: AdminUser): AdminUser {
   return { ...user, role, access: roleAccess[role] }
 }
 
-export function loadAdminUsers() {
-  if (isSupabaseConfigured) return []
-  return readStored(ADMIN_USERS_KEY, seededUsers).map(withDerivedAccess)
-}
-
-export function saveAdminUsers(users: AdminUser[]) {
-  if (isSupabaseConfigured) return
-  localStorage.setItem(
-    ADMIN_USERS_KEY,
-    JSON.stringify(users.map(withDerivedAccess)),
-  )
-  notifyAdminDataChanged()
-}
-
 let auditCache: AuditEvent[] = []
 export function loadAuditEvents() {
-  if (isSupabaseConfigured) return auditCache.map((event) => ({ ...event }))
-  return readStored(ADMIN_AUDIT_KEY, seededAudit).map((event) => ({ ...event }))
+  return auditCache.map((event) => ({ ...event }))
 }
 export async function refreshAuditEvents() {
-  if (!isSupabaseConfigured) return loadAuditEvents()
   const { data } = await supabase.from("audit_events").select("*").order("at", { ascending: false }).limit(500)
   if (!Array.isArray(data)) throw new Error("Audit history could not be loaded.")
   auditCache = data.map((row: any) => ({
@@ -168,48 +91,27 @@ export async function refreshAuditEvents() {
   return loadAuditEvents()
 }
 
-export function appendAuditEvent(event: Omit<AuditEvent, "id" | "at">) {
-  const next: AuditEvent = {
-    ...event,
-    id: `audit-${crypto.randomUUID()}`,
-    at: new Date().toISOString(),
-  }
-  if (isSupabaseConfigured) {
-    void supabase.rpc("append_audit_event", {
-      p_id: next.id,
-      p_action: next.action,
-      p_target: next.target,
-      p_detail: next.detail,
-    }).then(() => notifyAdminDataChanged()).catch((error) => {
-      console.error("Could not append administrator audit event", error)
-    })
-    return next
-  }
-  localStorage.setItem(ADMIN_AUDIT_KEY, JSON.stringify([next, ...loadAuditEvents()]))
-  notifyAdminDataChanged()
-  return next
+/** Administrator audit entries are written by the database so they cannot be forged by the browser. */
+export function appendAuditEvent(event: Omit<AuditEvent, "id" | "at" | "actor">) {
+  const id = `audit-${crypto.randomUUID()}`
+  void supabase.rpc("append_audit_event", {
+    p_id: id,
+    p_action: event.action,
+    p_target: event.target,
+    p_detail: event.detail,
+  }).then(() => notifyAdminDataChanged()).catch((error) => {
+    console.error("Could not append administrator audit event", error)
+  })
 }
 
-export function loadAdminSettings() {
-  if (isSupabaseConfigured) return { ...defaultAdminSettings }
-  return {
-    ...defaultAdminSettings,
-    ...readStored(ADMIN_SETTINGS_KEY, defaultAdminSettings),
-  }
-}
-
-export async function refreshAdminSettings() {
-  if (!isSupabaseConfigured) return loadAdminSettings()
+export async function refreshAdminSettings(): Promise<AdminSettings> {
   const { data } = await supabase.from("admin_settings").select("data").limit(1)
   const row = Array.isArray(data) ? data[0] : null
   return { ...defaultAdminSettings, ...(row?.data ?? {}) }
 }
 
 export async function saveAdminSettings(settings: AdminSettings) {
-  if (isSupabaseConfigured) {
-    await supabase.from("admin_settings").upsert({ id: true, data: settings })
-  } else {
-    localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings))
-  }
+  const { data } = await supabase.from("admin_settings").upsert({ id: true, data: settings })
+  if (!Array.isArray(data) || data.length !== 1) throw new Error("Settings were not confirmed by the database.")
   notifyAdminDataChanged()
 }

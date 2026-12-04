@@ -1,7 +1,7 @@
 /** Practice-wide settings: identity, opening hours, currency, clinicians.
  *  Edited on the Settings page; read everywhere through usePractice()/money(). */
 import { useSyncExternalStore } from "react"
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { supabase } from "../lib/supabase"
 
 export type DayKey = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"
 export type DayHours = { open: boolean; from: string; to: string }
@@ -39,24 +39,11 @@ export const DEFAULTS: PracticeSettings = {
   address: "",
   currency: "EGP",
   defaultDuration: 30,
-  clinicians: ["Dr Mohamed Tareq"],
+  clinicians: [],
   hours: { sun: open(), mon: open(), tue: open(), wed: open(), thu: open(), fri: closed(), sat: open("10:00", "15:00") },
 }
 
-const KEY = "dentcare-practice"
-
-function load(): PracticeSettings {
-  if (isSupabaseConfigured) return DEFAULTS
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "null")
-    if (!raw) return DEFAULTS
-    return { ...DEFAULTS, ...raw, hours: { ...DEFAULTS.hours, ...(raw.hours ?? {}) } }
-  } catch {
-    return DEFAULTS
-  }
-}
-
-let settings = load()
+let settings: PracticeSettings = DEFAULTS
 const listeners = new Set<() => void>()
 
 export const getPractice = () => settings
@@ -66,7 +53,6 @@ function emitPracticeChange() {
 }
 
 export async function refreshPractice() {
-  if (!isSupabaseConfigured) return
   const { data } = await supabase.from("practice_settings").select("data").limit(1)
   const row = Array.isArray(data) ? data[0] : null
   if (row?.data && typeof row.data === "object") {
@@ -78,11 +64,8 @@ export async function refreshPractice() {
 
 export async function savePractice(next: PracticeSettings) {
   const normalized = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...next.hours } }
-  if (isSupabaseConfigured) {
-    await supabase.from("practice_settings").upsert({ id: true, data: normalized })
-  } else {
-    try { localStorage.setItem(KEY, JSON.stringify(normalized)) } catch { /* browser demo only */ }
-  }
+  const { data } = await supabase.from("practice_settings").upsert({ id: true, data: normalized })
+  if (!Array.isArray(data) || data.length !== 1) throw new Error("Practice settings were not confirmed by the database.")
   settings = normalized
   emitPracticeChange()
 }

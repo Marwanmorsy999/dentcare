@@ -54,7 +54,7 @@ import {
   SelectField,
 } from "./components/ui"
 import { useTheme } from "./app/theme"
-import { isSupabaseConfigured, supabase } from "./lib/supabase"
+import { supabase } from "./lib/supabase"
 import { ManageAppointmentView, TodaySchedule, clinicianNames } from "./features/appointments"
 import {
   REASONS,
@@ -70,22 +70,17 @@ import {
 } from "./app/appointments"
 import { money, usePractice } from "./app/practice"
 import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
-import xrayRight from "./assets/images/xray-right-bitewing.webp"
-import xrayLeft from "./assets/images/xray-left-bitewing.webp"
-import xrayPeriapical from "./assets/images/xray-periapical-36.webp"
 import {
   ADMIN_DATA_EVENT,
   adminRoles,
   appendAuditEvent,
   refreshAuditEvents,
   refreshAdminSettings,
-  loadAdminSettings,
-  loadAdminUsers,
   loadAuditEvents,
   roleAccess,
   saveAdminSettings,
-  saveAdminUsers,
   type AdminRole,
+  defaultAdminSettings,
   type AdminSettings,
   type AdminUser,
   type AuditEvent,
@@ -328,32 +323,20 @@ export function Login() {
   const [resetSent, setResetSent] = useState(false)
   const [authError, setAuthError] = useState("")
   const [submitting, setSubmitting] = useState(false)
-  const demoRole = email.toLowerCase().includes("fady")
-    ? "receptionist"
-    : email.toLowerCase().includes("marwan")
-      ? "admin"
-      : email.toLowerCase().includes("ahmed")
-        ? "patient"
-        : "dentist"
   async function logIn() {
     setAuthError("")
     setSubmitting(true)
     try {
-      if (isSupabaseConfigured) {
-        await supabase.auth.signInWithPassword(email.trim(), password)
-        const session = await supabase.auth.getSession()
-        if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
-        const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
-        if (!data || data.account_status !== "active") {
-          await supabase.auth.signOut()
-          throw new Error("This account is disabled or has not been activated.")
-        }
-        const role = String(data.role).toLowerCase()
-        navigate(role === "patient" ? "/my/appointments" : role === "admin" ? "/admin/users" : "/dashboard")
-      } else {
-        localStorage.setItem("dentcare-role", demoRole)
-        navigate(demoRole === "patient" ? "/my/appointments" : demoRole === "admin" ? "/admin/users" : "/dashboard")
+      await supabase.auth.signInWithPassword(email.trim(), password)
+      const session = await supabase.auth.getSession()
+      if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
+      const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
+      if (!data || data.account_status !== "active") {
+        await supabase.auth.signOut()
+        throw new Error("This account is disabled or has not been activated.")
       }
+      const role = String(data.role).toLowerCase()
+      navigate(role === "patient" ? "/my/appointments" : role === "admin" ? "/admin/users" : "/dashboard")
     } catch (err: any) {
       setAuthError(err?.message || "Sign in failed.")
     } finally {
@@ -367,10 +350,6 @@ export function Login() {
       setAuthError("Enter your email address first.")
       return
     }
-    if (!isSupabaseConfigured) {
-      setAuthError("Password reset is unavailable in offline demo mode.")
-      return
-    }
     try {
       await supabase.auth.resetPasswordForEmail(email.trim())
       setResetSent(true)
@@ -378,12 +357,6 @@ export function Login() {
       setAuthError(err?.message || "Could not send password reset instructions.")
     }
   }
-  const demos = [
-    ["Dentist", "mohamed.tareq@practice.example"],
-    ["Receptionist", "fady.morkos@practice.example"],
-    ["System admin", "marwan.morsy@practice.example"],
-    ["Patient", "ahmed.ali@example.com"],
-  ]
   return (
     <div className="login-page">
       <section className="login-art">
@@ -418,10 +391,6 @@ export function Login() {
             <Link to="/landing" className="text-link">
               ← Back to website
             </Link>
-          </span>
-          <span>
-            Need assistance?{" "}
-            <a href="mailto:help@dentcare.example">Contact support</a>
           </span>
           <button
             className="theme-toggle"
@@ -504,29 +473,10 @@ export function Login() {
               Create one
             </Link>
           </p>
-          {!isSupabaseConfigured && <div className="demo">
-            <span>Demo as</span>
-            <div>
-              {demos.map(([name, value]) => (
-                <button
-                  type="button"
-                  key={name}
-                  onClick={() => {
-                    setEmail(value)
-                    setPassword("DentCare2026")
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>}
         </form>
         <footer className="login-side-foot">
-          <span>
-            Educational environment · All patient information is fictional.
-          </span>
-          <span>DentCare © 2026</span>
+          <span>Access is restricted and activity is logged.</span>
+          <span>DentCare © {new Date().getFullYear()}</span>
         </footer>
       </section>
     </div>
@@ -535,38 +485,38 @@ export function Login() {
 
 type StoredPlan = { id: string; patient_slug?: string; title?: string; status?: string }
 
-function readStoredPlans(): StoredPlan[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
-    return Array.isArray(raw) ? raw : []
-  } catch {
-    return []
-  }
-}
-
-const DASH_NAMES: Record<string, string> = {
-  dentist: "Mohamed",
-  receptionist: "Fady",
-  admin: "Marwan",
-  patient: "Ahmed",
+/** Accepted treatment plans, read from the database. Only roles allowed to see plans can load them. */
+function useAcceptedPlans(enabled: boolean) {
+  const [plans, setPlans] = useState<StoredPlan[]>([])
+  useEffect(() => {
+    if (!enabled) return
+    let on = true
+    Promise.resolve(supabase.from("treatment_plans").select("id,patient_slug,title,status").eq("status", "Accepted"))
+      .then((res: any) => {
+        if (on && Array.isArray(res?.data)) setPlans(res.data)
+      })
+      .catch(() => undefined)
+    return () => {
+      on = false
+    }
+  }, [enabled])
+  return plans
 }
 
 export function Dashboard() {
   const navigate = useNavigate()
-  /* Read the live role from the shell's outlet context so switching account
-     updates the greeting immediately. */
-  const outlet = useOutletContext<{ role?: string }>()
-  const role =
-    outlet?.role ??
-    (localStorage.getItem("dentcare-role") as string | null) ??
-    "dentist"
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
+  const role = outlet?.role ?? "dentist"
+  const practice = usePractice()
   const now = useNow()
   const list = useAppointments()
   const today = now.toLocaleDateString("en-CA")
   const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-  const greeting = `Good ${timeOfDayFor(now)}, ${DASH_NAMES[role] || ""}`.trim()
+  const firstName = (outlet?.name ?? "").replace(/^dr\.?\s+/i, "").split(/\s+/)[0]
+  const greeting = `Good ${timeOfDayFor(now)}${firstName ? `, ${firstName}` : ""}`
 
-  const myClinician = role === "dentist" ? "Dr Mohamed Tareq" : undefined
+  // A dentist sees their own schedule when their name is on the practice's clinician list.
+  const myClinician = role === "dentist" ? practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase()) : undefined
   const todays = list
     .filter((a) => a.date === today && (a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Completed"))
     .filter((a) => !myClinician || a.clinician === myClinician)
@@ -577,10 +527,9 @@ export function Dashboard() {
   useBillingSync()
   const unpaidInvoices = billing.invoices.filter((i) => i.state === "issued" && balanceOf(i, billing.payments) > 0).length
   const overdueInvoices = billing.invoices.filter((i) => isOverdue(i, billing.payments, today)).length
-  const plans = readStoredPlans()
-  const accepted = plans.filter((p) => p.status === "Accepted")
-  const baselinePlans = patients.filter((p) => p.populated).length
-  const planCount = baselinePlans + accepted.length
+  const canSeePlans = ["admin", "dentist", "hygienist"].includes(role)
+  const accepted = useAcceptedPlans(canSeePlans)
+  const planCount = accepted.length
   const sixMonthsAgo = new Date(now)
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
   const recallsDue = patients.filter((p) => {
@@ -632,13 +581,15 @@ export function Dashboard() {
           hint={nextToday ? `Next at ${nextToday.time}` : todays.length ? "All done for today" : "None booked"}
           tone="green"
         />
-        <StatCard
-          icon={Stethoscope}
-          value={String(planCount)}
-          label="Active treatment plans"
-          hint={planCount === 1 ? "1 patient in treatment" : `${planCount} patients in treatment`}
-          tone="purple"
-        />
+        {canSeePlans && (
+          <StatCard
+            icon={Stethoscope}
+            value={String(planCount)}
+            label="Active treatment plans"
+            hint={planCount === 1 ? "1 patient in treatment" : `${planCount} patients in treatment`}
+            tone="purple"
+          />
+        )}
         <StatCard
           icon={Clock}
           value={String(pending.length)}
@@ -687,10 +638,12 @@ export function Dashboard() {
             <b>{pending.length}</b>
             <span>Booking requests awaiting review</span>
           </div>
-          <div className="follow">
-            <b>{accepted.length}</b>
-            <span>Accepted plans to schedule</span>
-          </div>
+          {canSeePlans && (
+            <div className="follow">
+              <b>{accepted.length}</b>
+              <span>Accepted plans to schedule</span>
+            </div>
+          )}
           <div className="follow">
             <b>{recallsDue}</b>
             <span>Recall appointments due</span>
@@ -702,37 +655,30 @@ export function Dashboard() {
             </span>
           </div>
         </Card>
-        <Card className="span-2">
-          <SectionHead title="Active treatments" action="View patients" actionTo="/patients" />
-          {planCount === 0 ? (
-            <Notice tone="info">
-              No patients have an accepted treatment plan yet. Create one from a patient record to see progress here.
-            </Notice>
-          ) : (
-            <>
-              {patients.some((p) => p.populated) && (
-                <Link className="treatment-progress" to="/patients/ahmed-ali/treatment-plan">
-                  <span>Ahmed Ali · Caries management</span>
-                  <b>2 of 4 scheduled (50%)</b>
-                  <i>
-                    <em />
-                  </i>
-                </Link>
-              )}
-              {accepted.slice(0, 4).map((pl) => {
-                const pt = patients.find((x) => x.slug === pl.patient_slug)
-                return (
-                  <Link className="follow" key={pl.id} to={pt ? `/patients/${pt.slug}/treatment-plan` : "/patients"}>
-                    <b>{pt?.initials ?? "—"}</b>
-                    <span>
-                      {pt?.name ?? "Patient"} · {pl.title ?? "Treatment plan"}
-                    </span>
-                  </Link>
-                )
-              })}
-            </>
-          )}
-        </Card>
+        {canSeePlans && (
+          <Card className="span-2">
+            <SectionHead title="Active treatments" action="View patients" actionTo="/patients" />
+            {planCount === 0 ? (
+              <Notice tone="info">
+                No patients have an accepted treatment plan yet. Create one from a patient record to see progress here.
+              </Notice>
+            ) : (
+              <>
+                {accepted.slice(0, 4).map((pl) => {
+                  const pt = patients.find((x) => x.slug === pl.patient_slug)
+                  return (
+                    <Link className="follow" key={pl.id} to={pt ? `/patients/${pt.slug}/treatment-plan` : "/patients"}>
+                      <b>{pt?.initials ?? "—"}</b>
+                      <span>
+                        {pt?.name ?? "Patient"} · {pl.title ?? "Treatment plan"}
+                      </span>
+                    </Link>
+                  )
+                })}
+              </>
+            )}
+          </Card>
+        )}
       </div>
     </>
   )
@@ -767,6 +713,7 @@ function SectionHead({
   )
 }
 function PatientTable({ caption }: { caption?: string }) {
+  const practice = usePractice()
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("All patients")
   const [clinicianFilter, setClinicianFilter] = useState("All clinicians")
@@ -807,7 +754,9 @@ function PatientTable({ caption }: { caption?: string }) {
           onChange={(e) => setClinicianFilter(e.target.value)}
         >
           <option>All clinicians</option>
-          <option>Dr Mohamed Tareq</option>
+          {practice.clinicians.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
         </SelectField>
       </div>
       <div className="patient-picker">
@@ -841,7 +790,7 @@ function PatientTable({ caption }: { caption?: string }) {
       )}
       <small className="table-note">
         {caption ??
-          `Showing ${filtered.length} of ${patients.length} registered patients · Fictional records`}
+          `Showing ${filtered.length} of ${patients.length} registered patients`}
       </small>
     </>
   )
@@ -873,6 +822,7 @@ export function Patients() {
 export function PatientOverview({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
+  const practice = usePractice()
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
   const [savingPatient, setSavingPatient] = useState(false)
@@ -882,7 +832,7 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
     phone: patient?.phone ?? "",
     email: patient?.email ?? "",
     address: patient?.address ?? "",
-    clinician: patient?.clinician ?? "Dr Mohamed Tareq",
+    clinician: patient?.clinician ?? practice.clinicians[0] ?? "",
     status: (patient?.status ?? "Active") as "Active" | "Inactive",
   })
 
@@ -960,7 +910,10 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
               value={draft.clinician}
               onChange={(e) => setDraft((d) => ({ ...d, clinician: e.target.value }))}
             >
-              <option>Dr Mohamed Tareq</option>
+              <option value="">Not assigned</option>
+              {practice.clinicians.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
             </SelectField>
             <SelectField
               label="Status"
@@ -1025,35 +978,12 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
               <Info label="Phone" value={patient.phone} />
               <Info label="Email" value={patient.email} />
               <Info label="Address" value={patient.address} />
-              <Info label="National ID" value={patient.nhsNumber} />
+              <Info label="National ID" value={patient.nationalId} />
               <Info label="Registered" value={`${patient.registeredOn}`} />
               <Info label="Taken by" value={patient.registeredBy} />
             </div>
           </Card>
-          {patient.populated ? (
-            <>
-              <Card>
-                <SectionHead title="Medical history" />
-                <p className="body-copy">
-                  Mild intermittent asthma. No hospital admissions. Patient
-                  carries salbutamol inhaler.
-                </p>
-                <Notice tone="info">
-                  Medical history verified with patient on 24 Sep 2026.
-                </Notice>
-              </Card>
-              <Card>
-                <SectionHead title="Dental history" />
-                <div className="detail-grid">
-                  <Info label="Last examination" value="24 Sep 2026" />
-                  <Info label="Oral hygiene" value="Fair" />
-                  <Info label="Recall interval" value="6 months" />
-                  <Info label="Radiographs" value="Bitewings · 24 Sep 2026" />
-                </div>
-              </Card>
-            </>
-          ) : (
-            <Card>
+          <Card>
               <SectionHead title="Medical & dental history" />
               <p className="body-copy">
                 No history has been taken for {patient.name} yet. Nothing is
@@ -1064,7 +994,6 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
                 first appointment.
               </Notice>
             </Card>
-          )}
         </div>
         <div className="stack">
           <Card>
@@ -1078,49 +1007,13 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
             ) : (
               <p className="body-copy">No allergies recorded.</p>
             )}
-            {patient.populated && (
-              <>
-                <hr />
-                <Info
-                  label="Current medication"
-                  value="Salbutamol inhaler · as required"
-                />
-              </>
-            )}
           </Card>
-          {patient.populated ? (
-            <>
-              <Card>
-                <SectionHead title="Active diagnoses" />
-                <p>
-                  <Badge tone="red">Active</Badge> Dental caries · tooth 16
-                </p>
-                <p>
-                  <Badge tone="amber">Monitor</Badge> Localized gingivitis
-                </p>
-              </Card>
-              <Card>
-                <SectionHead
-                  title="Latest clinical note"
-                  action="View all notes"
-                  actionTo={`/patients/${patient.slug}/notes`}
-                />
-                <small>24 Sep 2026 · {patient.clinician}</small>
-                <p className="body-copy">
-                  Routine examination. Bitewings reviewed. Occlusal caries
-                  identified on 16; discussed restorative options and
-                  prevention.
-                </p>
-              </Card>
-            </>
-          ) : (
             <EmptyRecord
               patient={patient}
               area="Clinical record"
               actionTo={`/patients/${patient.slug}/chart`}
               actionLabel="Start charting"
             />
-          )}
         </div>
       </div>
     </>
@@ -1135,32 +1028,6 @@ function Info({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** Ahmed Ali's findings on record, in the engine's FDI-keyed payload shape. */
-const mayaSeed = {
-  version: "2.22",
-  globals: { wisdomVisible: true },
-  teeth: {
-    "16": { caries: ["caries-occlusal"], cariesSeverity: { occlusal: 3 } },
-    "11": {
-      toothSubstrate: "crownprep",
-      restorationType: "crown",
-      restorationMaterial: "zircon",
-    },
-    "26": {
-      fillingSurfaces: ["occlusal", "mesial"],
-      fillingSurfaceMaterials: { occlusal: "composite", mesial: "composite" },
-    },
-    "36": {
-      endo: "endo-filling",
-      toothSubstrate: "crownprep",
-      restorationType: "crown",
-      restorationMaterial: "metal-ceramic",
-    },
-    "46": { toothSelection: "none" },
-  },
-}
-
-/** Every other registered patient starts from a blank odontogram. */
 const emptySeed = {
   version: "2.22",
   globals: { wisdomVisible: true },
@@ -1203,7 +1070,7 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
   const outlet = useOutletContext<{ role?: string }>()
-  const canEdit = !portal && (!isSupabaseConfigured || ["admin", "dentist", "hygienist"].includes(outlet?.role ?? ""))
+  const canEdit = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
   const [language, setLanguage] = useState<ShellProps["language"]>("en")
   const [numbering, setNumbering] = useState<ShellProps["numberingSystem"]>("FDI")
   const [revision, setRevision] = useState(0)
@@ -1221,29 +1088,25 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
     setChartError("")
 
     async function seed() {
-      let seedData: any = !isSupabaseConfigured && patient!.populated ? mayaSeed : emptySeed
-      if (isSupabaseConfigured) {
-        try {
-          const { data } = await supabase.from("dental_charts").select("chart_data")
-            .eq("patient_slug", patient!.slug).limit(1)
-          if (Array.isArray(data) && data[0]?.chart_data) seedData = data[0].chart_data
-          else seedData = emptySeed
-        } catch (error) {
-          if (!cancelled) setChartError(error instanceof Error ? error.message : "Dental chart could not be loaded.")
-          seedData = emptySeed
-        }
+      let seedData: any = emptySeed
+      // If the saved chart cannot be read, never autosave: an empty chart must not overwrite the real one.
+      let loadedOk = true
+      try {
+        const { data } = await supabase.from("dental_charts").select("chart_data")
+          .eq("patient_slug", patient!.slug).limit(1)
+        if (Array.isArray(data) && data[0]?.chart_data) seedData = data[0].chart_data
+      } catch (error) {
+        loadedOk = false
+        if (!cancelled) setChartError((error instanceof Error ? error.message : "Dental chart could not be loaded.") + " Editing is disabled until it loads.")
       }
       if (cancelled) return
       importStatus(seedData)
-      if (!isSupabaseConfigured && canEdit) {
-        enablePersistence({ key: "dentcare-chart-" + patient!.slug })
-      }
       setToothAnatomy("measured")
       setPerioViewMode("popup")
       setChartReady(true)
       unsubscribe = onStateChange(() => {
         setRevision((current) => current + 1)
-        if (!canEdit || !isSupabaseConfigured) return
+        if (!canEdit || !loadedOk) return
         if (saveTimer) clearTimeout(saveTimer)
         saveTimer = setTimeout(() => {
           Promise.resolve(
@@ -1298,7 +1161,6 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
             </div>
           </div>
           {portal && <Notice tone="info">This chart shows the record your clinical team has saved for your account.</Notice>}
-          {!isSupabaseConfigured && !patient.populated && <Notice tone="info">This is a blank demonstration chart. It is not a clinical record.</Notice>}
           <div className={"odon-scope" + (isDark ? " dark" : "") + (portal ? " chart-portal" : "")}>
             {chartReady && <OdontogramShell
               language={language}
@@ -1349,62 +1211,12 @@ type ClinicalNote = {
   plan: string
 }
 
-/** Examination history for the showcase record, newest first. Every entry is
- *  backed by something already visible elsewhere: the 24 Sep bitewings, the
- *  caries on 16, the root filling and crown on 36, the 12 Apr 2024 radiograph. */
-const mayaNotes: readonly ClinicalNote[] = [
-  {
-    date: "24 Sep 2026",
-    clinician: "Dr Mohamed Tareq",
-    title: "Routine examination · caries diagnosis",
-    tag: "Active problem",
-    tone: "amber",
-    findings:
-      "Routine examination. Bitewings reviewed. Occlusal caries identified on 16; discussed restorative options and prevention.",
-    plan: "Composite restoration 16 · oral hygiene instruction · 6-month recall",
-  },
-  {
-    date: "24 Sep 2026",
-    clinician: "Dr Mohamed Tareq",
-    title: "Bitewing radiograph review",
-    tag: "Imaging",
-    tone: "blue",
-    findings:
-      "Upper right and left bitewings taken. Caries limited to enamel occlusally on 16. Existing margins on 26 sound, no recurrent decay. Bone levels within normal limits.",
-    plan: "Diagnosis recorded as K02.0 · no additional imaging required at this visit",
-  },
-  {
-    date: "12 Apr 2024",
-    clinician: "Dr Mohamed Tareq",
-    title: "Endodontic and crown review · tooth 36",
-    tag: "Resolved",
-    tone: "green",
-    findings:
-      "Periapical radiograph of 36. Root filling well condensed to length, no periapical radiolucency. Metal-ceramic crown margins intact, probing depths within healthy range.",
-    plan: "No treatment indicated · review at routine recall",
-  },
-  {
-    date: "06 Feb 2023",
-    clinician: "Dr Mohamed Tareq",
-    title: "Crown placement · tooth 11",
-    tag: "Resolved",
-    tone: "green",
-    findings:
-      "Tooth prepared and zirconia crown cemented. Occlusion checked with articulating foil, patient comfortable on articulation and excursive movements.",
-    plan: "Annual margin check · avoid biting hard foods on the restored incisor",
-  },
-]
-
 export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
   const slug = patient?.slug
-  const [extraNotes, setExtraNotes] = useState<ClinicalNote[]>(() => {
-    if (isSupabaseConfigured || !slug) return []
-    try {
-      return JSON.parse(localStorage.getItem("dentcare-notes-" + slug) ?? "[]") as ClinicalNote[]
-    } catch { return [] }
-  })
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
+  const [extraNotes, setExtraNotes] = useState<ClinicalNote[]>([])
   const [noteForm, setNoteForm] = useState({
     title: "",
     findings: "",
@@ -1417,8 +1229,9 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const [savingNote, setSavingNote] = useState(false)
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !slug) return
+    if (!slug) return
     let cancelled = false
+    setExtraNotes([])
     supabase.from("clinical_notes").select("*").eq("patient_slug", slug)
       .order("created_at", { ascending: false })
       .then(({ data }: { data: any }) => {
@@ -1446,7 +1259,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     setNoteSaved(false)
     const next: ClinicalNote = {
       date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-      clinician: patient.clinician,
+      clinician: outlet?.name || patient.clinician,
       title: noteForm.title.trim(),
       tag: noteForm.tag,
       tone: noteForm.tone,
@@ -1454,21 +1267,17 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
       plan: noteForm.plan.trim() || "No plan recorded.",
     }
     try {
-      if (isSupabaseConfigured) {
-        await supabase.from("clinical_notes").insert({
-          id: "note-" + crypto.randomUUID(),
-          patient_slug: patient.slug,
-          date: next.date,
-          clinician: next.clinician,
-          title: next.title,
-          tag: next.tag,
-          tone: next.tone,
-          findings: next.findings,
-          plan: next.plan,
-        })
-      } else {
-        localStorage.setItem("dentcare-notes-" + patient.slug, JSON.stringify([next, ...extraNotes]))
-      }
+      await supabase.from("clinical_notes").insert({
+        id: "note-" + crypto.randomUUID(),
+        patient_slug: patient.slug,
+        date: next.date,
+        clinician: next.clinician,
+        title: next.title,
+        tag: next.tag,
+        tone: next.tone,
+        findings: next.findings,
+        plan: next.plan,
+      })
       setExtraNotes((current) => [next, ...current])
       setNoteForm({ title: "", findings: "", plan: "", tag: "Active problem", tone: "blue" })
       setNoteSaved(true)
@@ -1480,7 +1289,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   }
 
   if (!patient) return <NoPatientSelected purpose="clinical notes" />
-  const notes = [...extraNotes, ...(!isSupabaseConfigured && patient.populated ? mayaNotes : [])]
+  const notes = extraNotes
   return (
     <>
       <PageTitle
@@ -1577,6 +1386,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
 export function RecordDiagnosis() {
   const navigate = useNavigate()
   const routePatient = usePatientContext()
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
   const [diagnosis, setDiagnosis] = useState("Dental caries")
   const [tooth, setTooth] = useState("16")
   const [status, setStatus] = useState("Active")
@@ -1602,20 +1412,14 @@ export function RecordDiagnosis() {
         id: "diagnosis-" + crypto.randomUUID(),
         patient_slug: patient.slug,
         date: date,
-        clinician: patient.clinician,
+        clinician: outlet?.name || patient.clinician,
         title: diagnosis + " · tooth " + tooth,
         tag: status,
         tone: status === "Resolved" ? "green" : status === "Under review" ? "amber" : "blue",
         findings: findings.trim(),
         plan: rationale.trim() || "No additional rationale recorded.",
       }
-      if (isSupabaseConfigured) {
-        await supabase.from("clinical_notes").insert(note)
-      } else {
-        const key = "dentcare-notes-" + patient.slug
-        const existing = JSON.parse(localStorage.getItem(key) ?? "[]")
-        localStorage.setItem(key, JSON.stringify([{ ...note, clinician: patient.clinician }, ...existing]))
-      }
+      await supabase.from("clinical_notes").insert(note)
       setSaved(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Diagnosis could not be saved.")
@@ -1745,15 +1549,10 @@ export function TreatmentPlan() {
     let cancelled = false
     async function loadPlans() {
       try {
-        if (isSupabaseConfigured) {
-          const { data } = await supabase.from("treatment_plans").select("*")
-            .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
-          if (!Array.isArray(data)) throw new Error("Treatment plans could not be loaded.")
-          if (!cancelled) setPlans(data)
-        } else {
-          const data = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
-          if (!cancelled) setPlans(data.filter((item: any) => item.patient_slug === patient!.slug))
-        }
+        const { data } = await supabase.from("treatment_plans").select("*")
+          .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
+        if (!Array.isArray(data)) throw new Error("Treatment plans could not be loaded.")
+        if (!cancelled) setPlans(data)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Treatment plans could not be loaded.")
       } finally {
@@ -1871,12 +1670,7 @@ export function CreateTreatmentPlan() {
       },
     }
     try {
-      if (isSupabaseConfigured) {
-        await supabase.from("treatment_plans").insert(payload)
-      } else {
-        const current = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
-        localStorage.setItem("dentcare-treatment-plans", JSON.stringify([payload, ...current]))
-      }
+      await supabase.from("treatment_plans").insert(payload)
       setSaved(true)
       if (navigateAfterSave) navigate("/treatment-plans")
     } catch (err) {
@@ -1943,6 +1737,7 @@ export function CreateTreatmentPlan() {
 }
 
 export function RegisterPatient() {
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
   const [valid, setValid] = useState(false)
   const [registered, setRegistered] = useState<Patient | null>(null)
   const [saving, setSaving] = useState(false)
@@ -1969,7 +1764,7 @@ export function RegisterPatient() {
       />
       <Notice tone="info">
         Complete required fields (*) and confirm consent before creating the
-        patient record. Fictional new registration.
+        patient record.
       </Notice>
       {saveError && <Notice tone="danger">{saveError}</Notice>}
       {registered && (
@@ -2083,6 +1878,7 @@ export function RegisterPatient() {
                     dob: dobFromIso(form.dob),
                     gender: form.sex,
                     address: `${form.address}, ${form.postcode}`,
+                    registeredBy: outlet?.name ?? "",
                     email: form.email,
                     phone: form.phone,
                     clinician: "Not yet assigned",
@@ -2133,7 +1929,7 @@ export function RegisterPatient() {
           <h3>Record identifier</h3>
           <Info
             label="Assigned on registration"
-            value="Fady Morkos · 08 Oct 2026"
+            value={`${outlet?.name || "Signed-in staff member"} · ${longDate(new Date())}`}
           />
           <small>
             Registration does not create an appointment or a treatment plan.
@@ -2190,7 +1986,6 @@ type ImagingItem = {
   date: string
   src: string
   region: string
-  fictional?: boolean
 }
 
 export function Imaging({ portal = false }: { portal?: boolean }) {
@@ -2205,18 +2000,13 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
   const canUpload = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
   const fileInput = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState(0)
-  const [images, setImages] = useState<ImagingItem[]>(() => isSupabaseConfigured ? [] : [
-    { name: "Right bitewing", date: "24 Sep 2026", src: xrayRight, region: "Bitewing · Upper right (16)", fictional: true },
-    { name: "Left bitewing", date: "24 Sep 2026", src: xrayLeft, region: "Bitewing · Upper left", fictional: true },
-    { name: "Periapical · tooth 36", date: "12 Apr 2024", src: xrayPeriapical, region: "Periapical · Tooth 36", fictional: true },
-  ])
+  const [images, setImages] = useState<ImagingItem[]>([])
   const [zoom, setZoom] = useState(1)
   const [uploading, setUploading] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [uploadError, setUploadError] = useState("")
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return
     let cancelled = false
     async function loadImages() {
       try {
@@ -2229,7 +2019,6 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
           src: await supabase.storage.createSignedUrl("dental-imaging", row.storage_path, 3600),
           region: "Uploaded clinical image",
-          fictional: false,
         })))
         if (!cancelled) {
           setImages(mapped)
@@ -2272,7 +2061,6 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: new Date().toLocaleDateString("en-GB"),
           src,
           region: "Uploaded clinical image",
-          fictional: false,
         }
         setImages((current) => [next, ...current])
         setImage(0)
@@ -2319,7 +2107,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
             <button className={image === i ? "active" : ""} onClick={() => setImage(i)} key={img.id ?? img.src}>
               <img className="xray-thumb" src={img.src} alt={img.name} />
               <strong>{img.name}</strong>
-              <small>{img.date}{img.fictional ? " · Synthetic sample" : " · Private clinical image"}</small>
+              <small>{img.date} · Private clinical image</small>
             </button>
           ))}
           {images.length === 0 && <p className="body-copy">No imaging is stored for {patient.name} yet.</p>}
@@ -2336,7 +2124,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <div className="xray-main">
             {images[image] ? (
               <>
-                <small>{images[image].fictional ? "SYNTHETIC · EDUCATIONAL IMAGE" : "PRIVATE CLINICAL IMAGE"}</small>
+                <small>PRIVATE CLINICAL IMAGE</small>
                 <img
                   className="xray-full"
                   style={{ transform: `scale(${zoom})` }}
@@ -2350,12 +2138,12 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
         </Card>
         <Card>
           <SectionHead title="Image metadata" />
-          <Badge tone={images[image]?.fictional ? "amber" : "blue"}>{images[image]?.fictional ? "Educational sample" : "Private storage"}</Badge>
+          <Badge tone="blue">Private storage</Badge>
           <Info label="Patient / record" value={`${patient.name} · ${patient.id}`} />
           <Info label="Image type / region" value={images[image]?.region || "Not selected"} />
           <Info label="Date" value={images[image]?.date || "Not selected"} />
           <Info label="File" value={images[image]?.name || "Not selected"} />
-          <Info label="Source" value={images[image]?.fictional ? "Synthetic educational illustration" : images[image] ? "Private Supabase Storage" : "No file selected"} />
+          <Info label="Source" value={images[image] ? "Private storage" : "No file selected"} />
         </Card>
       </div>
     </>
@@ -2363,21 +2151,19 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
 }
 
 export function ManageUsers() {
-  const [allUsers, setAllUsers] = useState<AdminUser[]>(() => isSupabaseConfigured ? [] : loadAdminUsers())
-  const [loading, setLoading] = useState(isSupabaseConfigured)
-  const [selectedId, setSelectedId] = useState(() => isSupabaseConfigured ? "" : loadAdminUsers()[0]?.id ?? "")
-  const [draft, setDraft] = useState<AdminUser>(() =>
-    loadAdminUsers()[0] ?? {
-      id: "",
-      name: "",
-      email: "",
-      role: "Receptionist",
-      access: "Operations",
-      status: "Active",
-      secureSignIn: true,
-      lastActive: "Not signed in yet",
-    },
-  )
+  const [allUsers, setAllUsers] = useState<AdminUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedId, setSelectedId] = useState("")
+  const [draft, setDraft] = useState<AdminUser>({
+    id: "",
+    name: "",
+    email: "",
+    role: "Receptionist",
+    access: "Operations",
+    status: "Active",
+    secureSignIn: true,
+    lastActive: "Not signed in yet",
+  })
   const [isCreating, setIsCreating] = useState(false)
   const [notice, setNotice] = useState<{
     tone: "success" | "info" | "danger"
@@ -2389,9 +2175,6 @@ export function ManageUsers() {
   const [statusFilter, setStatusFilter] = useState("Active & disabled")
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      return
-    }
     let cancelled = false
     setLoading(true)
     supabase
@@ -2404,7 +2187,7 @@ export function ManageUsers() {
         if (error || !Array.isArray(data)) {
           setNotice({
             tone: "danger",
-            message: "Could not load users from Supabase.",
+            message: "Could not load users.",
           })
           return
         }
@@ -2427,7 +2210,7 @@ export function ManageUsers() {
       .catch(() => {
         if (!cancelled) {
           setLoading(false)
-          setNotice({ tone: "danger", message: "Could not load users from Supabase." })
+          setNotice({ tone: "danger", message: "Could not load users." })
         }
       })
     return () => {
@@ -2502,74 +2285,51 @@ export function ManageUsers() {
       setNotice({ tone: "danger", message: "Enter a full name and a valid email address before saving." })
       return
     }
-    if (isSupabaseConfigured) {
-      try {
-        const dbRole: Record<AdminRole, string> = {
-          "System admin": "admin",
-          Dentist: "dentist",
-          "Dental hygienist": "hygienist",
-          Receptionist: "receptionist",
-          Patient: "patient",
-        }
-        const accountStatus = draft.status === "Disabled" ? "disabled" : draft.status === "Pending" ? "pending" : "active"
-        const result = await supabase.invoke<{ profile: any; invited: boolean }>("manage-staff", {
-          action: isCreating ? "invite" : "update",
-          ...(isCreating ? { email: normalizedEmail } : { userId: draft.id }),
-          displayName: normalizedName,
-          role: dbRole[draft.role],
-          accountStatus,
-        })
-        const { data } = await supabase.from("admin_users").select("*").order("name", { ascending: true })
-        if (!Array.isArray(data)) throw new Error("Staff action completed, but users could not be reloaded.")
-        const mapped: AdminUser[] = data.map((row: any) => ({
-          id: row.id,
-          name: row.name,
-          email: row.email,
-          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
-          access: row.access,
-          status: row.status,
-          secureSignIn: true,
-          lastActive: row.last_active ?? "Not signed in yet",
-        }))
-        setAllUsers(mapped)
-        const selected = mapped.find((user) => user.id === result.profile?.id) ?? mapped[0]
-        if (selected) {
-          setSelectedId(selected.id)
-          setDraft({ ...selected })
-        }
-        setIsCreating(false)
-        setNotice({ tone: "success", message: result.invited ? `Invitation sent to ${normalizedEmail}.` : `${normalizedName}'s account was updated.` })
-        return
-      } catch (err: any) {
-        setNotice({ tone: "danger", message: err?.message || "Could not save the account." })
-        return
+    try {
+      const dbRole: Record<AdminRole, string> = {
+        "System admin": "admin",
+        Dentist: "dentist",
+        "Dental hygienist": "hygienist",
+        Receptionist: "receptionist",
+        Patient: "patient",
       }
+      const accountStatus = draft.status === "Disabled" ? "disabled" : draft.status === "Pending" ? "pending" : "active"
+      const result = await supabase.invoke<{ profile: any; invited: boolean }>("manage-staff", {
+        action: isCreating ? "invite" : "update",
+        ...(isCreating ? { email: normalizedEmail } : { userId: draft.id }),
+        displayName: normalizedName,
+        role: dbRole[draft.role],
+        accountStatus,
+      })
+      const { data } = await supabase.from("admin_users").select("*").order("name", { ascending: true })
+      if (!Array.isArray(data)) throw new Error("Staff action completed, but users could not be reloaded.")
+      const mapped: AdminUser[] = data.map((row: any) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+        access: row.access,
+        status: row.status,
+        secureSignIn: true,
+        lastActive: row.last_active ?? "Not signed in yet",
+      }))
+      setAllUsers(mapped)
+      const selected = mapped.find((user) => user.id === result.profile?.id) ?? mapped[0]
+      if (selected) {
+        setSelectedId(selected.id)
+        setDraft({ ...selected })
+      }
+      setIsCreating(false)
+      setNotice({ tone: "success", message: result.invited ? `Invitation sent to ${normalizedEmail}.` : `${normalizedName}'s account was updated.` })
+      return
+    } catch (err: any) {
+      setNotice({ tone: "danger", message: err?.message || "Could not save the account." })
+      return
     }
-
-    const savedUser = { ...draft, name: normalizedName, email: normalizedEmail }
-    const nextUsers = isCreating
-      ? [...allUsers, savedUser]
-      : allUsers.map((user) => user.id === savedUser.id ? savedUser : user)
-    saveAdminUsers(nextUsers)
-    appendAuditEvent({
-      actor: "Demo administrator",
-      action: isCreating ? "Demo account created" : "Demo account updated",
-      target: savedUser.name,
-      detail: `${savedUser.role} · ${savedUser.access} access.`,
-    })
-    setAllUsers(nextUsers)
-    setSelectedId(savedUser.id)
-    setDraft({ ...savedUser })
-    setIsCreating(false)
-    setNotice({ tone: "success", message: `${savedUser.name} was saved in this browser demo.` })
   }
 
   async function sendPasswordReset() {
     if (!draft.email) return
-    if (!isSupabaseConfigured) {
-      setNotice({ tone: "info", message: "Password reset is available only with Supabase configured." })
-      return
-    }
     try {
       await supabase.auth.resetPasswordForEmail(draft.email)
       setNotice({ tone: "success", message: `Password reset instructions were sent to ${draft.email}.` })
@@ -2589,7 +2349,7 @@ export function ManageUsers() {
           </Button>
         }
       />
-      {loading && <Notice tone="info">Loading users from Supabase…</Notice>}
+      {loading && <Notice tone="info">Loading users…</Notice>}
       <div className="filter-row">
         <Field
           label="Search users"
@@ -2686,7 +2446,7 @@ export function ManageUsers() {
           <Field
             label="Full name *"
             value={draft.name}
-            placeholder="e.g. Ahmed Ali"
+            placeholder="Full name"
             onChange={(event) => {
               setDraft((current) => ({ ...current, name: event.target.value }))
               setNotice(null)
@@ -3008,15 +2768,10 @@ export function MyTreatmentPlan() {
     let cancelled = false
     async function loadPlans() {
       try {
-        if (isSupabaseConfigured) {
-          const { data } = await supabase.from("treatment_plans").select("*")
-            .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
-          if (!Array.isArray(data)) throw new Error("Your treatment plans could not be loaded.")
-          if (!cancelled) setPlans(data)
-        } else {
-          const data = JSON.parse(localStorage.getItem("dentcare-treatment-plans") ?? "[]")
-          if (!cancelled) setPlans(data.filter((item: any) => item.patient_slug === patient!.slug))
-        }
+        const { data } = await supabase.from("treatment_plans").select("*")
+          .eq("patient_slug", patient!.slug).order("created_at", { ascending: false })
+        if (!Array.isArray(data)) throw new Error("Your treatment plans could not be loaded.")
+        if (!cancelled) setPlans(data)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Your treatment plans could not be loaded.")
       } finally {
@@ -3108,12 +2863,11 @@ const roleDescriptions: Record<AdminUser["role"], string> = {
 
 export function AccessRoles() {
   const [selectedRole, setSelectedRole] = useState<AdminUser["role"]>("Dentist")
-  const [users, setUsers] = useState<AdminUser[]>(() => isSupabaseConfigured ? [] : loadAdminUsers())
-  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [users, setUsers] = useState<AdminUser[]>([])
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState("")
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return
     let cancelled = false
     supabase.from("admin_users").select("*").order("name", { ascending: true })
       .then(({ data }: { data: any }) => {
@@ -3234,7 +2988,7 @@ function escapeCsv(value: string) {
 }
 
 export function AuditLog() {
-  const [events, setEvents] = useState<AuditEvent[]>(isSupabaseConfigured ? [] : loadAuditEvents())
+  const [events, setEvents] = useState<AuditEvent[]>([])
   const [loadError, setLoadError] = useState("")
   const [query, setQuery] = useState("")
   const [actionFilter, setActionFilter] = useState("All actions")
@@ -3249,8 +3003,8 @@ export function AuditLog() {
         if (!cancelled) setLoadError(error instanceof Error ? error.message : "Could not load audit history.")
       }
     }
-    if (isSupabaseConfigured) void refresh()
-    const onChange = () => { if (isSupabaseConfigured) void refresh(); else setEvents(loadAuditEvents()) }
+    void refresh()
+    const onChange = () => { void refresh() }
     window.addEventListener(ADMIN_DATA_EVENT, onChange)
     return () => { cancelled = true; window.removeEventListener(ADMIN_DATA_EVENT, onChange) }
   }, [])
@@ -3346,13 +3100,12 @@ export function AuditLog() {
 }
 
 export function AdministratorSettings() {
-  const [savedSettings, setSavedSettings] = useState<AdminSettings>(loadAdminSettings)
-  const [draft, setDraft] = useState<AdminSettings>(loadAdminSettings)
+  const [savedSettings, setSavedSettings] = useState<AdminSettings>(defaultAdminSettings)
+  const [draft, setDraft] = useState<AdminSettings>(defaultAdminSettings)
   const [notice, setNotice] = useState(false)
   const [saveError, setSaveError] = useState("")
   const [saving, setSaving] = useState(false)
   useEffect(() => {
-    if (!isSupabaseConfigured) return
     let cancelled = false
     refreshAdminSettings().then((settings) => {
       if (!cancelled) { setSavedSettings(settings); setDraft(settings) }
@@ -3377,7 +3130,6 @@ export function AdministratorSettings() {
     try {
       await saveAdminSettings(draft)
       appendAuditEvent({
-        actor: "Administrator",
         action: "Administrator preferences updated",
         target: "Administration workspace",
         detail: "Saved administrator preference values. Runtime enforcement and notification delivery are not configured."
@@ -3494,10 +3246,6 @@ export function AdministratorSettings() {
               </span>
             </label>
           </div>
-          {!isSupabaseConfigured && <Notice tone="warning">
-            This demo stores settings in this browser only. No real accounts or
-            messages are created.
-          </Notice>}
           <Link to="/admin/audit" className="btn btn-secondary wide">
               Review security activity</Link>
         </Card>
@@ -3519,19 +3267,12 @@ type Prescription = {
   date: string
 }
 
-const PRESCRIPTIONS_KEY = "dentcare-prescriptions"
-function loadPrescriptions(): Prescription[] {
-  if (isSupabaseConfigured) return []
-  try { return JSON.parse(localStorage.getItem(PRESCRIPTIONS_KEY) ?? "[]") }
-  catch { return [] }
-}
-
 export function Prescriptions() {
   const navigate = useNavigate()
-  const outlet = useOutletContext<{ role?: string }>()
-  const canIssue = !isSupabaseConfigured || ["admin", "dentist"].includes(outlet?.role ?? "")
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
+  const canIssue = ["admin", "dentist"].includes(outlet?.role ?? "")
   const practice = usePractice()
-  const [items, setItems] = useState<Prescription[]>(loadPrescriptions)
+  const [items, setItems] = useState<Prescription[]>([])
   const [form, setForm] = useState({
     patientSlug: "",
     medication: "",
@@ -3539,15 +3280,14 @@ export function Prescriptions() {
     frequency: "Once daily",
     duration: "7 days",
     notes: "",
-    clinician: practice.clinicians[0] ?? "",
+    clinician: practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase()) ?? practice.clinicians[0] ?? "",
   })
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState("")
-  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return
     let cancelled = false
     async function load() {
       try {
@@ -3601,22 +3341,18 @@ export function Prescriptions() {
       date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
     }
     try {
-      if (isSupabaseConfigured) {
-        await supabase.from("prescriptions").insert({
-          id: next.id,
-          patient_slug: next.patientSlug,
-          patient_name: next.patientName,
-          medication: next.medication,
-          dosage: next.dosage,
-          frequency: next.frequency,
-          duration: next.duration,
-          notes: next.notes,
-          clinician: next.clinician,
-          date: next.date,
-        })
-      } else {
-        localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify([next, ...items]))
-      }
+      await supabase.from("prescriptions").insert({
+        id: next.id,
+        patient_slug: next.patientSlug,
+        patient_name: next.patientName,
+        medication: next.medication,
+        dosage: next.dosage,
+        frequency: next.frequency,
+        duration: next.duration,
+        notes: next.notes,
+        clinician: next.clinician,
+        date: next.date,
+      })
       setItems((current) => [next, ...current])
       setForm((current) => ({ ...current, patientSlug: "", medication: "", dosage: "", notes: "" }))
       setSaved(true)
@@ -3630,10 +3366,8 @@ export function Prescriptions() {
   async function remove(id: string) {
     setError("")
     try {
-      if (isSupabaseConfigured) await supabase.from("prescriptions").delete().eq("id", id)
-      const updated = items.filter((item) => item.id !== id)
-      if (!isSupabaseConfigured) localStorage.setItem(PRESCRIPTIONS_KEY, JSON.stringify(updated))
-      setItems(updated)
+      await supabase.from("prescriptions").delete().eq("id", id)
+      setItems((current) => current.filter((item) => item.id !== id))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Prescription could not be removed.")
     }
@@ -3740,15 +3474,12 @@ export function RegisterAccount() {
       setError("Enter a valid email address.")
       return
     }
-    if (form.password.length < 6) {
-      setError("Password must be at least 6 characters.")
+    if (form.password.length < 10) {
+      setError("Password must be at least 10 characters.")
       return
     }
     setSubmitting(true)
     try {
-      if (!isSupabaseConfigured) {
-        throw new Error("Account registration requires a configured Supabase project. Offline demo mode does not create or store passwords.")
-      }
       await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim())
       setSuccess(true)
     } catch (err: any) {
@@ -3831,7 +3562,7 @@ export function RegisterAccount() {
                 label="Full name *"
                 value={form.name}
                 onChange={(e) => setField("name")(e.target.value)}
-                placeholder="e.g. Ahmed Ali"
+                placeholder="Full name"
               />
               <Field
                 label="Email address *"
@@ -3845,7 +3576,7 @@ export function RegisterAccount() {
                 type="password"
                 value={form.password}
                 onChange={(e) => setField("password")(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="At least 10 characters"
               />
               <Button type="submit" className="wide" disabled={submitting}>
                 <Check size={16} />{" "}
@@ -3855,10 +3586,8 @@ export function RegisterAccount() {
           )}
         </form>
         <footer className="login-side-foot">
-          <span>
-            Educational environment · All patient information is fictional.
-          </span>
-          <span>DentCare © 2026</span>
+          <span>Access is restricted and activity is logged.</span>
+          <span>DentCare © {new Date().getFullYear()}</span>
         </footer>
       </section>
     </div>
@@ -3879,8 +3608,7 @@ export function SimplePage({
         <ShieldCheck size={36} />
         <h2>{title}</h2>
         <p>
-          This secure workspace is ready for the next workflow. All displayed
-          information is fictional and for educational use only.
+          This area is not available yet.
         </p>
         <Link to={backTo} className="btn btn-primary">Return to workspace</Link>
       </Card>

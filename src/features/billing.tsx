@@ -3,18 +3,14 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { Ban, Check, CircleDollarSign, FileText, Pencil, Plus, Printer, Trash2, X } from "lucide-react"
 import { Badge, Button, Card, Field, Notice, PageTitle, SelectField } from "../components/ui"
 import {
-  LIVE,
   METHODS,
   METHOD_LABEL,
   balanceOf,
   cancelInvoice,
-  createInvoice,
-  deleteDraft,
   getBilling,
   invoiceForAppointment,
   invoicesForPatient,
   isOverdue,
-  issueInvoice,
   issueNewInvoice,
   lineTotal,
   outstandingForPatient,
@@ -26,7 +22,6 @@ import {
   statusOf,
   subtotalOf,
   totalOf,
-  updateDraft,
   useBilling,
   useBillingSync,
   validateItems,
@@ -161,7 +156,7 @@ export function InvoicesPage() {
   const collectedMonth = round2(
     payments.filter((p) => p.date >= monthStart && p.date <= today && invoices.find((i) => i.id === p.invoiceId)?.state === "issued").reduce((s, p) => s + p.amount, 0),
   )
-  const drafts = invoices.filter((i) => i.state === "draft").length
+  const issuedThisMonth = issued.filter((i) => i.issueDate >= monthStart && i.issueDate <= today).length
   const filtered = status !== "all" || patient || from || to || q.trim()
 
   return (
@@ -180,7 +175,7 @@ export function InvoicesPage() {
         <Stat tone="green" icon={CircleDollarSign} value={money(collectedMonth)} label="Collected this month" hint="Payments received" />
         <Stat tone="blue" icon={FileText} value={money(outstanding)} label="Outstanding" hint={`${issued.filter((i) => balanceOf(i, payments) > 0).length} open invoices`} />
         <Stat tone="amber" icon={Ban} value={money(overdueAmount)} label="Overdue" hint={overdue.length ? `${overdue.length} past due date` : "Nothing overdue"} />
-        <Stat tone="purple" icon={Pencil} value={String(drafts)} label="Drafts" hint={drafts ? "Not yet issued" : "No drafts"} />
+        <Stat tone="purple" icon={FileText} value={String(issuedThisMonth)} label="Issued this month" hint={issuedThisMonth === 1 ? "1 invoice" : `${issuedThisMonth} invoices`} />
       </div>
       <Card>
         <div className="invoice-filters">
@@ -189,7 +184,6 @@ export function InvoicesPage() {
             <option value="all">All invoices</option>
             <option value="open">Open (balance due)</option>
             <option value="overdue">Overdue</option>
-            <option value="Draft">Draft</option>
             <option value="Issued">Issued, unpaid</option>
             <option value="Partially paid">Partially paid</option>
             <option value="Paid">Paid</option>
@@ -316,30 +310,24 @@ type Line = { key: string; description: string; tooth: string; qty: string; unit
 const newLine = (description = ""): Line => ({ key: Math.random().toString(36).slice(2), description, tooth: "", qty: "1", unitPrice: "" })
 
 export function InvoiceEditor() {
-  const { invoiceId } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const practice = usePractice()
   const { invoices } = useBilling()
   const appts = useAppointments()
-  const editing = invoiceId ? invoices.find((i) => i.id === invoiceId) : undefined
 
-  const apptParam = params.get("appointment") ?? editing?.appointmentId ?? ""
+  const apptParam = params.get("appointment") ?? ""
   const fromAppt = apptParam ? appts.find((a) => a.id === apptParam) : undefined
   const apptPatient = fromAppt ? (fromAppt.patientSlug ? findPatient(fromAppt.patientSlug) : patients.find((p) => p.name.toLowerCase() === fromAppt.patientName.toLowerCase())) : undefined
 
-  const [patientSlug, setPatientSlug] = useState(editing?.patientSlug ?? apptPatient?.slug ?? params.get("patient") ?? "")
+  const [patientSlug, setPatientSlug] = useState(apptPatient?.slug ?? params.get("patient") ?? "")
   const [appointmentId, setAppointmentId] = useState(apptParam)
-  const [clinician, setClinician] = useState(editing?.clinician ?? fromAppt?.clinician ?? practice.clinicians[0] ?? "")
-  const [lines, setLines] = useState<Line[]>(
-    editing
-      ? editing.items.map((i) => ({ key: i.id, description: i.description, tooth: i.tooth ?? "", qty: String(i.qty), unitPrice: String(i.unitPrice) }))
-      : [newLine(fromAppt?.reason ?? "")],
-  )
-  const [discount, setDiscount] = useState(editing ? String(editing.discount || "") : "")
-  const [issueDate, setIssueDate] = useState(editing?.issueDate ?? todayISO())
-  const [dueDate, setDueDate] = useState(editing?.dueDate ?? "")
-  const [notes, setNotes] = useState(editing?.notes ?? "")
+  const [clinician, setClinician] = useState(fromAppt?.clinician ?? practice.clinicians[0] ?? "")
+  const [lines, setLines] = useState<Line[]>([newLine(fromAppt?.reason ?? "")])
+  const [discount, setDiscount] = useState("")
+  const [issueDate, setIssueDate] = useState(todayISO())
+  const [dueDate, setDueDate] = useState("")
+  const [notes, setNotes] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   useBillingSync()
@@ -347,7 +335,7 @@ export function InvoiceEditor() {
   const patient = findPatient(patientSlug)
   const completed = appts.filter((a) => a.status === "Completed" && patient && (a.patientSlug ? a.patientSlug === patient.slug : a.patientName.toLowerCase() === patient.name.toLowerCase()))
   const already = appointmentId ? invoiceForAppointment(getBilling(), appointmentId) : undefined
-  const blocked = !!already && already.id !== editing?.id
+  const blocked = !!already
 
   const known = useMemo(() => {
     const map = new Map<string, number>()
@@ -361,25 +349,11 @@ export function InvoiceEditor() {
   const disc = Number(discount || 0)
   const total = Math.max(0, round2(subtotal - (Number.isFinite(disc) ? disc : 0)))
 
-  if (invoiceId && !editing) {
-    return <Empty title="Invoice not found" text="It may have been deleted." action={<Link className="btn btn-secondary" to="/billing">Back to billing</Link>} />
-  }
-  if (editing && editing.state !== "draft") {
-    return (
-      <Empty
-        title="This invoice is locked"
-        text="Issued invoices cannot be edited. Void it and create a new one if something is wrong."
-        action={<Link className="btn btn-secondary" to={`/billing/${editing.id}`}>Open invoice</Link>}
-      />
-    )
-  }
-
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
 
-  async function submit(issueRequested: boolean) {
+  async function submit() {
     setError("")
     if (busy) return
-    const issue = issueRequested || LIVE // live mode has no drafts: the server issues the invoice
     if (!patient) return setError("Choose a patient.")
     if (blocked) return setError("This visit already has an invoice.")
     if (!Number.isFinite(disc) || disc < 0) return setError("Discount cannot be negative.")
@@ -391,17 +365,7 @@ export function InvoiceEditor() {
     if (dueDate && dueDate < issueDate) return setError("The due date cannot be before the issue date.")
     const clean = items.map(({ id: _id, ...rest }) => ({ ...rest, description: rest.description.trim() }))
     const base = { items: clean, discount: disc, issueDate, dueDate: dueDate || undefined, notes: notes.trim() || undefined, clinician: clinician || undefined, appointmentId: appointmentId || undefined }
-    if (editing) {
-      updateDraft(editing.id, base)
-      if (issue) issueInvoice(editing.id)
-      navigate(`/billing/${editing.id}`)
-      return
-    }
     const input = { ...base, patientSlug: patient.slug, patientName: patient.name }
-    if (!issue) {
-      navigate(`/billing/${createInvoice(input).id}`)
-      return
-    }
     setBusy(true)
     const res = await issueNewInvoice(input)
     setBusy(false)
@@ -412,10 +376,10 @@ export function InvoiceEditor() {
   return (
     <>
       <PageTitle
-        title={editing ? `Edit ${editing.number}` : "New invoice"}
-        subtitle={editing ? "Draft invoice" : "Billing / New invoice"}
+        title="New invoice"
+        subtitle="Billing / New invoice"
         action={
-          <Button variant="ghost" onClick={() => navigate(editing ? `/billing/${editing.id}` : "/billing")}>
+          <Button variant="ghost" onClick={() => navigate("/billing")}>
             <X size={16} /> Cancel
           </Button>
         }
@@ -436,7 +400,7 @@ export function InvoiceEditor() {
               <SelectField
                 label="Patient"
                 value={patientSlug}
-                disabled={!!editing || !!apptParam}
+                disabled={!!apptParam}
                 onChange={(e) => {
                   setPatientSlug(e.target.value)
                   setAppointmentId("")
@@ -458,7 +422,7 @@ export function InvoiceEditor() {
               <SelectField
                 label="Completed visit"
                 value={appointmentId}
-                disabled={!patient || !!editing || !!apptParam}
+                disabled={!patient || !!apptParam}
                 onChange={(e) => {
                   const id = e.target.value
                   setAppointmentId(id)
@@ -540,16 +504,11 @@ export function InvoiceEditor() {
               <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Shown on the invoice (optional)" />
             </label>
             <div className="form-actions">
-              {!LIVE && (
-                <Button variant="secondary" onClick={() => void submit(false)} disabled={blocked || busy}>
-                  Save draft
-                </Button>
-              )}
-              <Button onClick={() => void submit(true)} disabled={blocked || busy}>
-                <Check size={16} /> {busy ? "Issuing…" : LIVE ? "Issue invoice" : "Save & issue"}
+              <Button onClick={() => void submit()} disabled={blocked || busy}>
+                <Check size={16} /> {busy ? "Issuing…" : "Issue invoice"}
               </Button>
             </div>
-            <small className="body-copy">{LIVE ? "The server numbers and totals the invoice. Once issued it is locked and takes payments." : "Drafts can be edited. Once issued, an invoice is locked and takes payments."}</small>
+            <small className="body-copy">The server numbers and totals the invoice. Once issued it is locked and takes payments.</small>
           </Card>
         </div>
       </div>
@@ -566,7 +525,7 @@ export function InvoiceDetail() {
   const { invoices, payments } = useBilling()
   const sync = useBillingSync()
   const inv = invoices.find((i) => i.id === invoiceId)
-  const [confirm, setConfirm] = useState<"" | "void" | "delete">("")
+  const [confirmVoid, setConfirmVoid] = useState(false)
   const [voidError, setVoidError] = useState("")
   const [voiding, setVoiding] = useState(false)
 
@@ -594,32 +553,14 @@ export function InvoiceDetail() {
             <Button variant="ghost" onClick={() => navigate("/billing")}>
               ← All invoices
             </Button>
-            {inv.state !== "draft" && (
-              <Button variant="secondary" onClick={() => window.print()}>
-                <Printer size={16} /> Print
-              </Button>
-            )}
-            {inv.state === "draft" && (
-              <>
-                <Button variant="secondary" onClick={() => navigate(`/billing/${inv.id}/edit`)}>
-                  <Pencil size={16} /> Edit
-                </Button>
-                <Button
-                  onClick={() => {
-                    issueInvoice(inv.id)
-                  }}
-                  disabled={!!validateItems(inv.items, inv.discount)}
-                >
-                  <Check size={16} /> Issue invoice
-                </Button>
-              </>
-            )}
+            <Button variant="secondary" onClick={() => window.print()}>
+              <Printer size={16} /> Print
+            </Button>
           </span>
         }
       />
       <SyncNotice sync={sync} />
       {inv.state === "void" && <Notice tone="warning">This invoice is void. It stays on record with its payment history but no longer counts as money owed or invoiced.</Notice>}
-      {inv.state === "draft" && <Notice tone="info">Draft. It does not count in reports and cannot take payments until it is issued.</Notice>}
       <div className="content-grid wide-left">
         <Card>
           <div className="section-head">
@@ -722,58 +663,43 @@ export function InvoiceDetail() {
               </ul>
             )}
           </Card>
-          {(inv.state === "draft" || inv.state === "issued") && (
+          {inv.state === "issued" && (
             <Card>
               <div className="section-head">
-                <h2>{inv.state === "draft" ? "Discard" : "Cancel invoice"}</h2>
+                <h2>Cancel invoice</h2>
               </div>
-              {inv.state === "issued" && voidProblem ? (
+              {voidProblem ? (
                 <small className="body-copy">Voiding is only possible before a payment is recorded. {voidProblem}</small>
-              ) : confirm === "" ? (
+              ) : !confirmVoid ? (
                 <>
-                  <small className="body-copy">
-                    {inv.state === "draft" ? "Delete this draft. It was never issued, so nothing is lost." : "Voiding keeps the record for your audit trail. A void invoice cannot take payments."}
-                  </small>
+                  <small className="body-copy">Voiding keeps the record for your audit trail. A void invoice cannot take payments. Only administrators can void.</small>
                   {voidError && <Notice tone="danger">{voidError}</Notice>}
                   <div className="form-actions">
-                    <Button variant="danger" onClick={() => setConfirm(inv.state === "draft" ? "delete" : "void")}>
-                      {inv.state === "draft" ? (
-                        <>
-                          <Trash2 size={16} /> Delete draft
-                        </>
-                      ) : (
-                        <>
-                          <Ban size={16} /> Void invoice
-                        </>
-                      )}
+                    <Button variant="danger" onClick={() => setConfirmVoid(true)}>
+                      <Ban size={16} /> Void invoice
                     </Button>
                   </div>
                 </>
               ) : (
                 <>
-                  <Notice tone="warning">{confirm === "delete" ? `Delete draft ${inv.number}?` : `Void ${inv.number}? This cannot be undone.`}</Notice>
+                  <Notice tone="warning">Void {inv.number}? This cannot be undone.</Notice>
                   <div className="form-actions">
-                    <Button variant="ghost" onClick={() => setConfirm("")} disabled={voiding}>
+                    <Button variant="ghost" onClick={() => setConfirmVoid(false)} disabled={voiding}>
                       Keep it
                     </Button>
                     <Button
                       variant="danger"
                       disabled={voiding}
                       onClick={async () => {
-                        if (confirm === "delete") {
-                          deleteDraft(inv.id)
-                          navigate("/billing")
-                          return
-                        }
                         setVoiding(true)
                         setVoidError("")
                         const res = await cancelInvoice(inv.id)
                         setVoiding(false)
-                        setConfirm("")
+                        setConfirmVoid(false)
                         if (!res.ok) setVoidError(res.error)
                       }}
                     >
-                      {voiding ? "Working…" : `Yes, ${confirm === "delete" ? "delete" : "void"}`}
+                      {voiding ? "Working…" : "Yes, void"}
                     </Button>
                   </div>
                 </>

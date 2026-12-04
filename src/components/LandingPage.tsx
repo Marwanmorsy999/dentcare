@@ -394,7 +394,6 @@ export default function LandingPage() {
           <BrandMark size={28} />
           <span className="dc-wordmark">DentCare</span>
         </a>
-        <p>Patient information shown in interface examples is fictional.</p>
         <Link className="dc-footer-link" to="/integrations/fohoos">Fohoos integration</Link>
         <span>© 2026 DentCare</span>
       </footer>

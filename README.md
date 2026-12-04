@@ -2,8 +2,9 @@
 
 A multi-role dental practice management workspace built with React 19,
 TypeScript, Vite and Supabase. The UI supports administration, reception,
-clinical workflows and a patient portal. Offline demo mode uses synthetic
-fixtures; a configured Supabase environment uses server-side data and RLS.
+clinical workflows and a patient portal. All data lives in Supabase (Postgres
+with Row Level Security). There is no demo or offline mode: without its two
+Supabase settings the app shows a "not connected" screen and nothing else.
 
 ## Tech stack
 
@@ -18,6 +19,7 @@ fixtures; a configured Supabase environment uses server-side data and RLS.
 ```bash
 npm install
 npm run dev
+npm run typecheck
 npm run test
 npm run build
 npm run preview
@@ -51,9 +53,11 @@ supabase db push
 supabase functions deploy manage-staff
 ```
 
-The configured DentCare project has the migrations through
-`20261201012003_patient_plan_visibility_and_invoice_void_lock` applied. The function
-`manage-staff` is deployed with JWT verification enabled.
+Every file in `supabase/migrations` is applied to the configured DentCare project
+(the latest is `20261204101835_link_patient_accounts_only_when_email_confirmed`), and the
+Edge Function in `supabase/functions/manage-staff` is deployed with JWT
+verification enabled. Client roles hold only select/insert/update/delete on
+public tables (no TRUNCATE, TRIGGER or REFERENCES).
 
 ## First administrator bootstrap
 
@@ -94,24 +98,24 @@ bucket and served through short-lived signed URLs.
 
 ## Billing integrity
 
-Invoice issuance validates line items and totals in Postgres. Payment creation
-runs in a transaction while locking the invoice row, checks the remaining
-balance, writes the payment and updates invoice status atomically. Browser
-clients do not have direct invoice or payment mutation grants.
+Invoices and payments are written only through three database functions:
+`create_invoice`, `record_invoice_payment` and `void_invoice`. Postgres assigns
+invoice numbers (`DC-YYYY-NNNNN`), recomputes totals, locks the invoice row while
+a payment is recorded so concurrent payments cannot overpay it, and refuses to
+void an invoice that has payments (refund or reverse them first). Only
+administrators can void. Browser clients have no direct invoice or payment
+mutation grants, and nothing billing-related is stored in the browser.
+
+Reports (collected, invoiced, outstanding, overdue, by clinician, payment
+method and treatment, utilization against opening hours) are computed from the
+same invoices, payments and appointments.
 
 ## CI
 
-GitHub Actions runs `npm ci`, `npm run test` and `npm run build` for pushes to
+GitHub Actions runs `npm ci`, `npm run typecheck`, `npm run test` and `npm run build` for pushes to
 `main`, `redesign-clean-professional` and `backend-hardening`, plus pull requests
 targeting `main` and `redesign-clean-professional`. Supabase migration invariants are maintained under
 `supabase/tests`.
-
-## Demo mode
-
-When Supabase is not configured, the app exposes a local synthetic demo
-environment. Demo records and role switching are only intended for local
-evaluation. They are not real patient records and must not be used for clinical
-decisions.
 
 ## Notes
 

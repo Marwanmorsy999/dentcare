@@ -29,7 +29,7 @@ import {
   X,
 } from "lucide-react"
 import { useTheme } from "../app/theme"
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { supabase } from "../lib/supabase"
 import { patients, refreshPatients } from "../app/patients"
 import { refreshAppointments } from "../app/appointments"
 import { refreshPractice } from "../app/practice"
@@ -41,36 +41,11 @@ import {
 
 type Role = "dentist" | "hygienist" | "receptionist" | "admin" | "patient"
 const profiles = {
-  dentist: {
-    initials: "MT",
-    name: "Dr Mohamed Tareq",
-    role: "General dentist",
-    section: "Workspace",
-  },
-  hygienist: {
-    initials: "DH",
-    name: "Dental hygienist",
-    role: "Dental hygienist",
-    section: "Workspace",
-  },
-  receptionist: {
-    initials: "FM",
-    name: "Fady Morkos",
-    role: "Receptionist",
-    section: "Workspace",
-  },
-  admin: {
-    initials: "MM",
-    name: "Marwan Morsy",
-    role: "System Administrator",
-    section: "Administration",
-  },
-  patient: {
-    initials: "AA",
-    name: "Ahmed Ali",
-    role: "Patient",
-    section: "My care",
-  },
+  dentist: { role: "Dentist", section: "Workspace" },
+  hygienist: { role: "Dental hygienist", section: "Workspace" },
+  receptionist: { role: "Receptionist", section: "Workspace" },
+  admin: { role: "Administrator", section: "Administration" },
+  patient: { role: "Patient", section: "My care" },
 }
 const icons = {
   dashboard: LayoutDashboard,
@@ -205,21 +180,20 @@ export function AppShell() {
     location.pathname === "/services" ||
     location.pathname.startsWith("/services/")
 
-      const [role, setRole] = useState<Role>(
-    () => isSupabaseConfigured ? "dentist" : (localStorage.getItem("dentcare-role") as Role) || "dentist",
-  )
-  const [authReady, setAuthReady] = useState(!isSupabaseConfigured)
+  // The role is only trusted once the signed-in account has been verified against the database.
+  const [role, setRole] = useState<Role>("patient")
+  const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState("")
   const [userDisplayName, setUserDisplayName] = useState("")
+  const [userEmail, setUserEmail] = useState("")
   const [dataError, setDataError] = useState("")
   useEffect(() => {
-    if (!isSupabaseConfigured || isLanding) return
+    if (isLanding) return
     let cancelled = false
     async function hydrateVerifiedUser() {
       const session = await supabase.auth.getSession()
       if (cancelled) return
       if (!session?.user?.id) {
-        localStorage.removeItem("dentcare-role")
         setAuthReady(true)
         if (location.pathname !== "/login" && location.pathname !== "/register") navigate("/login")
         return
@@ -227,7 +201,7 @@ export function AppShell() {
       let profileData: any
       try {
         const { data } = await supabase.from("user_profiles")
-          .select("role,account_status,display_name")
+          .select("role,account_status,display_name,email")
           .eq("id", session.user.id).single()
         profileData = data
       } catch {
@@ -240,7 +214,6 @@ export function AppShell() {
       }
       if (!profileData || profileData.account_status !== "active") {
         await supabase.auth.signOut().catch(() => undefined)
-        localStorage.removeItem("dentcare-role")
         if (!cancelled) {
           setAuthReady(true)
           if (location.pathname !== "/login") navigate("/login")
@@ -267,7 +240,8 @@ export function AppShell() {
       if (cancelled) return
       setRole(mapped)
       setUserDisplayName(String(profileData.display_name ?? "").trim())
-      localStorage.removeItem("dentcare-role")
+      setUserEmail(String(profileData.email ?? session.user.email ?? "").trim())
+      void supabase.rpc("touch_last_active", {}).catch(() => undefined)
       setAuthReady(true)
       if (location.pathname === "/login" || location.pathname === "/register") {
         navigate(mapped === "patient" ? "/my/appointments" : mapped === "admin" ? "/admin/users" : "/dashboard")
@@ -292,7 +266,7 @@ export function AppShell() {
   const [notifications, setNotifications] = useState<AuditEvent[]>(loadAuditEvents)
   const [notificationsSeen, setNotificationsSeen] = useState(0)
   const [bellOpen, setBellOpen] = useState(false)
-  const profile = { ...profiles[role], name: userDisplayName || profiles[role].name }
+  const profile = { ...profiles[role], name: userDisplayName || userEmail || profiles[role].role }
   const sidebarCollapsed = collapsed && !isMobile
 
   useEffect(() => {
@@ -442,38 +416,16 @@ export function AppShell() {
   }
 
   function signOut() {
-    localStorage.removeItem("dentcare-role")
-    if (isSupabaseConfigured) {
-      void supabase.auth.signOut().catch(() => undefined)
-    }
-    navigate("/login")
+    void supabase.auth.signOut().catch(() => undefined).finally(() => {
+      // Full reload so no patient or billing data stays in memory for the next person.
+      window.location.assign("/login")
+    })
   }
-
-  function switchRole(next: Role) {
-    if (isSupabaseConfigured) return
-    localStorage.setItem("dentcare-role", next)
-    setRole(next)
-    setMenuOpen(false)
-    navigate(
-      next === "patient"
-        ? "/my/appointments"
-        : next === "admin"
-          ? "/admin/users"
-          : "/dashboard",
-    )
-  }
-
-  const roleMenu: { label: string; value: Role; desc: string }[] = [
-    { label: "Dr Mohamed Tareq", value: "dentist", desc: "General dentist" },
-    { label: "Fady Morkos", value: "receptionist", desc: "Receptionist" },
-    { label: "Marwan Morsy", value: "admin", desc: "System admin" },
-    { label: "Ahmed Ali", value: "patient", desc: "Patient portal" },
-  ]
 
   if (isLanding) {
     return <Outlet context={{ role }} />
   }
-  if (isSupabaseConfigured && !authReady) {
+  if (!authReady) {
     return <main className="auth-loading" role="status">Verifying your DentCare session…</main>
   }
 
@@ -569,12 +521,14 @@ export function AppShell() {
                     ? "Your private patient portal"
                     : "Private clinical workspace"}
                 </strong>
-                <span>Educational project · fictional data</span>
+                <span>Role-based access · activity is logged</span>
               </div>
             </div>
-            <a className="help" href="mailto:help@dentcare.example">
-              <CircleHelp size={17} /> Help &amp; support
-            </a>
+            {practice.email && (
+              <a className="help" href={`mailto:${practice.email}`}>
+                <CircleHelp size={17} /> Help &amp; support
+              </a>
+            )}
           </div>
         )}
       </aside>
@@ -649,16 +603,6 @@ export function AppShell() {
               </button>
               {menuOpen && (
                 <div className="profile-menu">
-                  {!isSupabaseConfigured && roleMenu.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      onClick={() => switchRole(item.value)}
-                    >
-                      <strong>{item.label}</strong>
-                      <span>{item.desc}</span>
-                    </button>
-                  ))}
                   <button type="button" className="sign-out" onClick={signOut}>
                     <LogOut size={15} /> Sign out
                   </button>
@@ -670,10 +614,10 @@ export function AppShell() {
         <main className="content">
           {authError && <div role="alert" className="data-error-banner">{authError} Refresh the page to retry.</div>}
           {dataError && <div role="alert" className="data-error-banner">{dataError}</div>}
-          <Outlet context={{ role }} />
+          <Outlet context={{ role, name: userDisplayName || userEmail }} />
         </main>
         <footer className="app-footer">
-          <span>DentCare · educational project</span>
+          <span>{practice.name}</span>
         </footer>
       </div>
     </div>

@@ -187,7 +187,6 @@ export default function ServicesPage() {
           <BrandMark size={24} />
           <span className="dc-wordmark">DentCare</span>
         </Link>
-        <p>Patient information shown in interface examples is fictional.</p>
         <Link className="dc-footer-link" to="/integrations/fohoos">
           Fohoos integration
         </Link>

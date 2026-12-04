@@ -2,19 +2,13 @@
  *  records, the dashboard and Reports all read from here, so a payment recorded
  *  anywhere shows up everywhere.
  *
- *  Two modes:
- *  - Demo (no Supabase): everything lives in this browser's localStorage and
- *    drafts are allowed.
- *  - Live (Supabase configured): Postgres is the source of truth. Invoices and
- *    payments are written only through the create_invoice, record_invoice_payment
- *    and void_invoice RPCs (direct table writes are revoked), the server assigns
- *    invoice numbers and recomputes totals, and nothing is kept in browser
- *    storage. Drafts do not exist in live mode. */
+ *  Postgres is the source of truth. Invoices and payments are written only
+ *  through the create_invoice, record_invoice_payment and void_invoice RPCs
+ *  (direct table writes are revoked), the server assigns invoice numbers and
+ *  recomputes totals, and nothing is kept in browser storage. */
 import { useEffect, useState, useSyncExternalStore } from "react"
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { supabase } from "../lib/supabase"
 import { addDays, toISODate, todayISO } from "./clock"
-
-export const LIVE = isSupabaseConfigured
 
 export type InvoiceState = "draft" | "issued" | "void"
 /** What the user sees: payment progress layered on top of the stored state. */
@@ -94,11 +88,6 @@ export function isOverdue(inv: Invoice, payments: Payment[], today = todayISO())
   return inv.state === "issued" && inv.dueDate < today && balanceOf(inv, payments) > 0
 }
 
-export function nextInvoiceNumber(invoices: Pick<Invoice, "number">[]) {
-  const max = invoices.reduce((m, i) => Math.max(m, Number(i.number.replace(/\D/g, "")) || 0), 0)
-  return `INV-${String(max + 1).padStart(4, "0")}`
-}
-
 export type PaymentCheck = { ok: true; amount: number } | { ok: false; error: string }
 
 /** Validates a payment against the invoice. Overpayment is blocked. */
@@ -135,36 +124,15 @@ export function validateItems(items: InvoiceItem[], discount: number): string | 
 
 type State = { invoices: Invoice[]; payments: Payment[] }
 
-const KEY_INV = "dentcare-billing-invoices"
-const KEY_PAY = "dentcare-billing-payments"
-
-function read<T>(key: string): T[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? "[]")
-    return Array.isArray(raw) ? raw : []
-  } catch {
-    return []
-  }
-}
-
-// Live mode never reads or writes browser storage: patient and money data stays on the server.
-let state: State = LIVE ? { invoices: [], payments: [] } : { invoices: read<Invoice>(KEY_INV), payments: read<Payment>(KEY_PAY) }
+let state: State = { invoices: [], payments: [] }
 const listeners = new Set<() => void>()
 
 function commit(next: State) {
   state = next
-  if (!LIVE) {
-    try {
-      localStorage.setItem(KEY_INV, JSON.stringify(state.invoices))
-      localStorage.setItem(KEY_PAY, JSON.stringify(state.payments))
-    } catch {
-      /* storage full or blocked: keep in memory */
-    }
-  }
   listeners.forEach((l) => l())
 }
 
-const uid = (p: string) => `${p}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`}`
+const uid = (p: string) => `${p}-${crypto.randomUUID()}`
 
 /* ---------- Supabase mapping ---------- */
 
@@ -205,7 +173,6 @@ const receivedAt = (date: string) => (date === todayISO() ? new Date().toISOStri
 
 /** Replace the local picture with what the database holds. Returns an error message, or null. */
 export async function refreshBilling(): Promise<string | null> {
-  if (!LIVE) return null
   try {
     const [inv, pay]: any[] = await Promise.all([
       supabase.from("invoices").select("*").order("created_at", { ascending: false }),
@@ -219,11 +186,10 @@ export async function refreshBilling(): Promise<string | null> {
   }
 }
 
-/** Loads billing from the server when a screen opens (live mode only). */
+/** Loads billing from the server when a screen opens. */
 export function useBillingSync() {
-  const [status, setStatus] = useState({ loading: LIVE, error: "" })
+  const [status, setStatus] = useState({ loading: true, error: "" })
   useEffect(() => {
-    if (!LIVE) return
     let on = true
     refreshBilling().then((error) => on && setStatus({ loading: false, error: error ?? "" }))
     return () => {
@@ -259,93 +225,9 @@ export type InvoiceInput = {
   issueDate?: string
   dueDate?: string
   notes?: string
-  issue?: boolean
-}
-
-export function createInvoice(input: InvoiceInput): Invoice {
-  const issueDate = input.issueDate ?? todayISO()
-  const inv: Invoice = {
-    id: uid("inv"),
-    number: nextInvoiceNumber(state.invoices),
-    patientSlug: input.patientSlug,
-    patientName: input.patientName,
-    appointmentId: input.appointmentId,
-    clinician: input.clinician,
-    items: input.items.map((i) => ({ ...i, id: uid("li") })),
-    discount: round2(input.discount ?? 0),
-    state: input.issue ? "issued" : "draft",
-    issueDate,
-    dueDate: input.dueDate ?? addDays(issueDate, DEFAULT_TERMS_DAYS),
-    notes: input.notes,
-    createdAt: new Date().toISOString(),
-  }
-  commit({ ...state, invoices: [inv, ...state.invoices] })
-  return inv
-}
-
-/** Drafts are editable. Once issued, an invoice is locked (void it instead). */
-export function updateDraft(id: string, patch: Partial<Omit<InvoiceInput, "issue" | "patientSlug" | "patientName">>) {
-  const cur = state.invoices.find((i) => i.id === id)
-  if (!cur || cur.state !== "draft") return false
-  const next: Invoice = {
-    ...cur,
-    ...(patch.items ? { items: patch.items.map((i) => ({ ...i, id: uid("li") })) } : {}),
-    ...(patch.discount !== undefined ? { discount: round2(patch.discount) } : {}),
-    ...(patch.issueDate ? { issueDate: patch.issueDate } : {}),
-    ...(patch.dueDate ? { dueDate: patch.dueDate } : {}),
-    ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
-    ...(patch.clinician !== undefined ? { clinician: patch.clinician } : {}),
-    ...(patch.appointmentId !== undefined ? { appointmentId: patch.appointmentId } : {}),
-  }
-  commit({ ...state, invoices: state.invoices.map((i) => (i.id === id ? next : i)) })
-  return true
-}
-
-export function issueInvoice(id: string) {
-  const cur = state.invoices.find((i) => i.id === id)
-  if (!cur || cur.state !== "draft" || validateItems(cur.items, cur.discount)) return false
-  commit({ ...state, invoices: state.invoices.map((i) => (i.id === id ? { ...i, state: "issued" as const } : i)) })
-  return true
-}
-
-/** Void keeps the record for the audit trail. Not allowed once payments exist (same rule as the database). */
-export function voidInvoice(id: string) {
-  const cur = state.invoices.find((i) => i.id === id)
-  if (!cur || voidCheck(cur, state.payments)) return false
-  commit({
-    ...state,
-    invoices: state.invoices.map((i) => (i.id === id ? { ...i, state: "void" as const, voidedAt: new Date().toISOString() } : i)),
-  })
-  return true
-}
-
-/** Only an unpaid draft can be deleted outright. Anything else must be voided. */
-export function deleteDraft(id: string) {
-  const cur = state.invoices.find((i) => i.id === id)
-  if (!cur || cur.state !== "draft" || paymentsFor(state.payments, id).length > 0) return false
-  commit({ ...state, invoices: state.invoices.filter((i) => i.id !== id) })
-  return true
 }
 
 export type PaymentInput = { amount: number; method: PaymentMethod; date?: string; note?: string }
-
-export function addPayment(invoiceId: string, input: PaymentInput): { ok: true; payment: Payment } | { ok: false; error: string } {
-  const inv = state.invoices.find((i) => i.id === invoiceId)
-  if (!inv) return { ok: false, error: "Invoice not found." }
-  const check = checkPayment(inv, state.payments, input.amount)
-  if (!check.ok) return check
-  const payment: Payment = {
-    id: uid("pay"),
-    invoiceId,
-    amount: check.amount,
-    method: input.method,
-    date: input.date ?? todayISO(),
-    note: input.note?.trim() || undefined,
-    createdAt: new Date().toISOString(),
-  }
-  commit({ ...state, payments: [payment, ...state.payments] })
-  return { ok: true, payment }
-}
 
 /* ---------- queries used across screens ---------- */
 
@@ -361,16 +243,15 @@ export const paidForPatient = (s: State, slug: string) =>
 export const invoiceForAppointment = (s: State, appointmentId: string) =>
   s.invoices.find((i) => i.appointmentId === appointmentId && i.state !== "void")
 
-/* ---------- actions used by the screens (work in demo and live mode) ---------- */
+/* ---------- actions used by the screens ---------- */
 
 export type Result<T = undefined> = ({ ok: true } & (T extends undefined ? object : { value: T })) | { ok: false; error: string }
 const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback)
 
-/** Create and issue an invoice. Live: server validates, numbers and totals it. */
+/** Create and issue an invoice. The server validates, numbers and totals it. */
 export async function issueNewInvoice(input: InvoiceInput): Promise<Result<Invoice>> {
   const problem = validateItems(input.items.map((i) => ({ ...i, id: "x" })), input.discount ?? 0)
   if (problem) return { ok: false, error: problem }
-  if (!LIVE) return { ok: true, value: createInvoice({ ...input, issue: true }) }
   const issueDate = input.issueDate ?? todayISO()
   const total = Math.max(0, round2(subtotalOf(input.items.map((i) => ({ ...i, id: "x" }))) - (input.discount ?? 0)))
   try {
@@ -398,12 +279,8 @@ export async function issueNewInvoice(input: InvoiceInput): Promise<Result<Invoi
   }
 }
 
-/** Record a payment. Live: the database locks the invoice row, so concurrent payments cannot overpay it. */
+/** Record a payment. The database locks the invoice row, so concurrent payments cannot overpay it. */
 export async function payInvoice(invoiceId: string, input: PaymentInput): Promise<Result<Payment>> {
-  if (!LIVE) {
-    const res = addPayment(invoiceId, input)
-    return res.ok ? { ok: true, value: res.payment } : res
-  }
   const inv = state.invoices.find((i) => i.id === invoiceId)
   if (!inv) return { ok: false, error: "Invoice not found." }
   const check = checkPayment(inv, state.payments, input.amount)
@@ -429,13 +306,12 @@ export async function payInvoice(invoiceId: string, input: PaymentInput): Promis
   return { ok: true, value: saved }
 }
 
-/** Void an unpaid invoice. Live: administrators only, enforced by the database. */
+/** Void an unpaid invoice. Administrators only, enforced by the database. */
 export async function cancelInvoice(id: string): Promise<Result> {
   const cur = state.invoices.find((i) => i.id === id)
   if (!cur) return { ok: false, error: "Invoice not found." }
   const problem = voidCheck(cur, state.payments)
   if (problem) return { ok: false, error: problem }
-  if (!LIVE) return voidInvoice(id) ? { ok: true } : { ok: false, error: "This invoice cannot be voided." }
   try {
     await supabase.rpc("void_invoice", { p_invoice_id: id })
   } catch (e) {

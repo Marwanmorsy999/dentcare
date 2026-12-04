@@ -1,4 +1,4 @@
-/** Live mode: Postgres is the source of truth and writes go through the three RPCs. */
+/** Postgres is the source of truth: writes go through the three RPCs and nothing touches browser storage. */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 type Row = Record<string, any>
@@ -74,7 +74,7 @@ beforeEach(async () => {
   await refreshBilling()
 })
 
-describe("live billing through RPCs", () => {
+describe("billing through RPCs", () => {
   it("issues through create_invoice with a matching total and uses the server's number", async () => {
     const res = await issueNewInvoice(input)
     expect(res.ok).toBe(true)

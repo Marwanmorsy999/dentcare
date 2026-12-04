@@ -185,6 +185,31 @@ begin
   ) then
     raise exception 'Dental imaging bucket is missing or public';
   end if;
+
+  if exists (
+    select 1 from information_schema.role_table_grants
+    where table_schema = 'public'
+      and grantee in ('anon', 'authenticated')
+      and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')
+  ) then
+    raise exception 'Client roles hold TRUNCATE, TRIGGER or REFERENCES on a public table (TRUNCATE bypasses RLS)';
+  end if;
+
+  if pg_get_functiondef('private.link_patient_account()'::regprocedure) not ilike '%email_confirmed_at%'
+     or pg_get_functiondef('private.handle_new_auth_user()'::regprocedure) not ilike '%email_confirmed_at%' then
+    raise exception 'Patient records can be linked to an account whose email address is not verified';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'link_patient_on_email_confirmed' and tgrelid = 'auth.users'::regclass and not tgisinternal
+  ) then
+    raise exception 'Patient accounts are not linked when the email address is confirmed';
+  end if;
+
+  if pg_get_constraintdef((select oid from pg_constraint where conname = 'appointments_status_check')) not ilike '%No-show%' then
+    raise exception 'Appointments cannot be marked as no-show';
+  end if;
 end;
 $$;
 

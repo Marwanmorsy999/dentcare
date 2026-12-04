@@ -1,9 +1,8 @@
 import { shortDate } from "./clock"
-/** Patient register for the whole app. One record is fully populated so the
- *  clinical features have something to show; every other row is genuinely
- *  empty, so the app never claims findings it does not have. */
+/** Patient register for the whole app. Everything here comes from the database
+ *  after sign-in; nothing is bundled or stored in the browser. */
 
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { supabase } from "../lib/supabase"
 
 export type Allergy = { agent: string; reaction: string }
 
@@ -23,12 +22,10 @@ export type Patient = {
   address: string
   email: string
   phone: string
-  nhsNumber: string
+  nationalId: string
   registeredOn: string
   registeredBy: string
   allergies: Allergy[]
-  /** True only for the record that carries charting, planning and billing data. */
-  populated: boolean
 }
 
 const MONTHS = [
@@ -74,9 +71,9 @@ function slugOf(name: string) {
 
 type Seed = Omit<
   Patient,
-  "slug" | "initials" | "age" | "fullName" | "populated" | "registeredOn" | "registeredBy"
+  "slug" | "initials" | "age" | "fullName" | "registeredOn" | "registeredBy"
 > &
-  Partial<Pick<Patient, "fullName" | "populated" | "registeredOn" | "registeredBy">>
+  Partial<Pick<Patient, "fullName" | "registeredOn" | "registeredBy">>
 
 function build(seed: Seed): Patient {
   return {
@@ -84,91 +81,17 @@ function build(seed: Seed): Patient {
     fullName: seed.fullName ?? seed.name,
     initials: initialsOf(seed.name),
     age: ageAt(seed.dob),
-    populated: false,
     registeredOn: seed.lastVisit === "Not recorded" ? shortDate(TODAY) : seed.lastVisit,
-    registeredBy: "Fady Morkos",
+    registeredBy: "",
     ...seed,
   }
 }
 
-const demoPatients: Patient[] = [
-  build({
-    id: "DC-001284",
-    name: "Ahmed Ali",
-    fullName: "Ahmed Ali",
-    dob: "14 Feb 1992",
-    gender: "Male",
-    clinician: "Dr Mohamed Tareq",
-    lastVisit: "24 Sep 2026",
-    nextAppointment: "Today, 09:30 · Restoration",
-    status: "Active",
-    address: "18 Road 9, Maadi, Cairo",
-    email: "ahmed.ali@example.com",
-    phone: "+20 100 555 0284",
-    nhsNumber: "29202141234567",
-    registeredOn: "12 Jan 2019",
-    registeredBy: "Fady Morkos",
-    allergies: [
-      { agent: "Penicillin", reaction: "urticaria" },
-      { agent: "Latex", reaction: "contact dermatitis" },
-    ],
-    populated: true,
-  }),
-  /* The two reception-request patients referenced by the appointment manager:
-     registered with empty records so their slugs resolve to real files. */
-  build({
-    id: "DC-001198",
-    name: "Liam Turner",
-    dob: "02 Jun 1987",
-    gender: "Male",
-    clinician: "Dr Mohamed Tareq",
-    lastVisit: "18 Aug 2026",
-    nextAppointment: "None booked",
-    status: "Active",
-    address: "7 Mohandessin Street, Giza",
-    email: "liam.turner@example.com",
-    phone: "+20 100 555 0118",
-    nhsNumber: "28706021234568",
-    allergies: [],
-  }),
-  build({
-    id: "DC-001076",
-    name: "Isla Hughes",
-    dob: "27 Nov 1994",
-    gender: "Female",
-    clinician: "Dr Mohamed Tareq",
-    lastVisit: "03 Jul 2026",
-    nextAppointment: "None booked",
-    status: "Active",
-    address: "42 Corniche Road, Alexandria",
-    email: "isla.hughes@example.com",
-    phone: "+20 100 555 0230",
-    nhsNumber: "29511051234569",
-    allergies: [],
-  }),
-]
-
-const basePatients: Patient[] = isSupabaseConfigured ? [] : demoPatients
-
-const EXTRA_KEY = "dentcare-registered-patients"
-
-function readExtra(): Patient[] {
-  if (isSupabaseConfigured) return []
-  try {
-    return JSON.parse(localStorage.getItem(EXTRA_KEY) ?? "[]") as Patient[]
-  } catch {
-    return []
-  }
-}
-
-/** Register rows plus anything the demo's registration form has added. Kept in
- *  localStorage so a newly registered patient survives a refresh and can be
- *  opened like any other record. */
-export const patients: Patient[] = [...basePatients, ...readExtra()]
-export let portalPatient: Patient | null = patients[0] ?? null
+/** The register, loaded from the database after sign-in. */
+export const patients: Patient[] = []
+export let portalPatient: Patient | null = null
 
 export async function refreshPatients(options: { includeMedicalData?: boolean } = {}) {
-  if (!isSupabaseConfigured) return
   try {
     const patientQuery = supabase.from("patients").select("*")
     const medicalQuery = options.includeMedicalData === false
@@ -196,11 +119,10 @@ export async function refreshPatients(options: { includeMedicalData?: boolean } 
         address: row.address ?? "",
         email: row.email ?? "",
         phone: row.phone ?? "",
-        nhsNumber: row.national_id ?? "Not recorded",
+        nationalId: row.national_id ?? "Not recorded",
         registeredOn: row.registered_on ?? shortDate(TODAY),
         registeredBy: row.registered_by ?? "",
         allergies: medical?.allergies ?? [],
-        populated: row.populated ?? false,
       }
     })
     patients.splice(0, patients.length, ...mapped)
@@ -222,6 +144,8 @@ export async function registerPatient(input: {
   email: string
   phone: string
   clinician: string
+  /** Name of the signed-in staff member, recorded on the patient. */
+  registeredBy: string
 }): Promise<Patient> {
   const normalizedEmail = input.email.trim().toLowerCase()
   if (patients.some((item) => item.email.toLowerCase() === normalizedEmail && normalizedEmail)) {
@@ -240,39 +164,33 @@ export async function registerPatient(input: {
     address: input.address,
     email: normalizedEmail,
     phone: input.phone,
-    nhsNumber: "Not recorded",
+    nationalId: "Not recorded",
     allergies: [],
+    registeredBy: input.registeredBy.trim(),
   })
   // Slugs are route/FK identifiers, so names alone are not unique enough.
   // Keep them readable while making same-name and concurrent registrations safe.
   patient.slug = `${slugOf(patient.name) || "patient"}-${id.toLowerCase()}`
-  if (isSupabaseConfigured) {
-    await supabase.from("patients").insert({
-      id: patient.id,
-      slug: patient.slug,
-      name: patient.name,
-      full_name: patient.fullName,
-      initials: patient.initials,
-      dob: patient.dob,
-      age: patient.age,
-      gender: patient.gender,
-      clinician: patient.clinician,
-      last_visit: patient.lastVisit,
-      next_appointment: patient.nextAppointment,
-      status: patient.status,
-      address: patient.address,
-      email: patient.email,
-      phone: patient.phone,
-      national_id: null,
-      registered_on: patient.registeredOn,
-      registered_by: "Current user",
-      populated: false,
-    })
-  } else {
-    const next = [...patients, patient]
-    try { localStorage.setItem(EXTRA_KEY, JSON.stringify(next.slice(basePatients.length))) }
-    catch { /* browser demo only */ }
-  }
+  await supabase.from("patients").insert({
+    id: patient.id,
+    slug: patient.slug,
+    name: patient.name,
+    full_name: patient.fullName,
+    initials: patient.initials,
+    dob: patient.dob,
+    age: patient.age,
+    gender: patient.gender,
+    clinician: patient.clinician,
+    last_visit: patient.lastVisit,
+    next_appointment: patient.nextAppointment,
+    status: patient.status,
+    address: patient.address,
+    email: patient.email,
+    phone: patient.phone,
+    national_id: null,
+    registered_on: patient.registeredOn,
+    registered_by: patient.registeredBy || null,
+  })
   patients.push(patient)
   return patient
 }
@@ -300,27 +218,20 @@ export async function updatePatient(
     email: updates.email?.trim().toLowerCase() ?? patient.email,
   }
   // Slugs are stable record keys. Renaming a patient must not break foreign keys.
-  if (isSupabaseConfigured) {
-    const result = await supabase.from("patients").update({
-      name: next.name,
-      full_name: next.fullName,
-      phone: next.phone,
-      email: next.email,
-      address: next.address,
-      status: next.status,
-      clinician: next.clinician,
-    }).eq("slug", slug)
-    if (!Array.isArray(result.data) || result.data.length !== 1) {
-      throw new Error("Patient update was not confirmed by the database.")
-    }
+  const result = await supabase.from("patients").update({
+    name: next.name,
+    full_name: next.fullName,
+    phone: next.phone,
+    email: next.email,
+    address: next.address,
+    status: next.status,
+    clinician: next.clinician,
+  }).eq("slug", slug)
+  if (!Array.isArray(result.data) || result.data.length !== 1) {
+    throw new Error("Patient update was not confirmed by the database.")
   }
   Object.assign(patient, next, { slug })
   patient.initials = initialsOf(patient.name)
-  if (!isSupabaseConfigured) {
-    try {
-      localStorage.setItem(EXTRA_KEY, JSON.stringify(patients.slice(basePatients.length)))
-    } catch { /* browser demo only */ }
-  }
   return patient
 }
 

@@ -1,9 +1,9 @@
 /** Single source of truth for appointments. Every screen (dashboard, schedule,
  *  patient headers, portal, requests) reads from here, so a booking made
- *  anywhere shows up everywhere. Persists to localStorage and mirrors to
- *  Supabase when it is configured. */
+ *  anywhere shows up everywhere. The database is the source of truth; nothing
+ *  is kept in browser storage. */
 import { useSyncExternalStore } from "react"
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { supabase } from "../lib/supabase"
 import { addMinutes, dayLabel, nowHM, todayISO } from "./clock"
 
 export type ApptStatus = "Requested" | "Scheduled" | "Confirmed" | "Completed" | "Cancelled" | "Declined" | "No-show"
@@ -24,7 +24,6 @@ export type Appointment = {
   createdAt?: string
 }
 
-const KEY = "dentcare-appointments"
 export const DEFAULT_DURATION = 30
 export const LOCATIONS = ["Surgery 1", "Surgery 2", "Hygiene room"]
 export const REASONS = [
@@ -38,25 +37,11 @@ export const REASONS = [
   "Emergency",
 ]
 
-function load(): Appointment[] {
-  if (isSupabaseConfigured) return []
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]")
-    return Array.isArray(raw) ? raw : []
-  } catch {
-    return []
-  }
-}
-
-let items: Appointment[] = load()
+let items: Appointment[] = []
 const listeners = new Set<() => void>()
 
 function commit(next: Appointment[]) {
   items = next
-  if (!isSupabaseConfigured) {
-    try { localStorage.setItem(KEY, JSON.stringify(items)) }
-    catch { /* storage full or blocked: keep in memory */ }
-  }
   listeners.forEach((l) => l())
 }
 
@@ -105,11 +90,9 @@ export async function addAppointment(input: Omit<Appointment, "id" | "createdAt"
     createdAt: new Date().toISOString(),
   }
   try {
-    if (isSupabaseConfigured) {
-      const { data } = await supabase.from("appointments").insert(toRow(appt))
-      if (!Array.isArray(data) || data.length !== 1) {
-        throw new Error("Appointment was not confirmed by the database.")
-      }
+    const { data } = await supabase.from("appointments").insert(toRow(appt))
+    if (!Array.isArray(data) || data.length !== 1) {
+      throw new Error("Appointment was not confirmed by the database.")
     }
     commit([appt, ...items])
     return appt
@@ -124,11 +107,9 @@ export async function updateAppointment(id: string, patch: Partial<Appointment>)
   if (!existing) throw new Error("Appointment was not found.")
   const updated = { ...existing, ...patch }
   try {
-    if (isSupabaseConfigured) {
-      const { data } = await supabase.from("appointments").update(toRow(updated)).eq("id", id)
-      if (!Array.isArray(data) || data.length !== 1) {
-        throw new Error("Appointment change was not confirmed by the database.")
-      }
+    const { data } = await supabase.from("appointments").update(toRow(updated)).eq("id", id)
+    if (!Array.isArray(data) || data.length !== 1) {
+      throw new Error("Appointment change was not confirmed by the database.")
     }
     commit(items.map((appointment) => appointment.id === id ? updated : appointment))
     return updated
@@ -140,9 +121,7 @@ export async function updateAppointment(id: string, patch: Partial<Appointment>)
 
 export async function removeAppointment(id: string) {
   try {
-    if (isSupabaseConfigured) {
-      await supabase.from("appointments").delete().eq("id", id)
-    }
+    await supabase.from("appointments").delete().eq("id", id)
     commit(items.filter((appointment) => appointment.id !== id))
   } catch (error) {
     reportWriteError(error)
@@ -151,9 +130,8 @@ export async function removeAppointment(id: string) {
 }
 
 export async function refreshAppointments() {
-  if (!isSupabaseConfigured) return
   const { data } = await supabase.from("appointments").select("*").order("created_at", { ascending: false })
-  if (!Array.isArray(data)) throw new Error("Appointments could not be loaded from Supabase.")
+  if (!Array.isArray(data)) throw new Error("Appointments could not be loaded.")
   const remote: Appointment[] = data.map((row: any) => ({
     id: row.id,
     patientSlug: row.patient_slug ?? undefined,

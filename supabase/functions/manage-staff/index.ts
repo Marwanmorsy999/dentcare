@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
   const allowedRoles = ["admin", "dentist", "hygienist", "receptionist", "patient"];
   const role = String(body?.role ?? "").toLowerCase();
   const accountStatus = String(body?.accountStatus ?? "active").toLowerCase();
-  if (!allowedRoles.includes(role)) return json(400, { error: "Unsupported role. Administrator privileges cannot be assigned through this endpoint." });
+  if (!allowedRoles.includes(role)) return json(400, { error: "Unsupported role." });
   if (!["active", "disabled", "pending"].includes(accountStatus)) return json(400, { error: "Unsupported account status." });
 
   if (body.action === "invite") {
