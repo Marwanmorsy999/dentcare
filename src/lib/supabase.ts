@@ -15,20 +15,25 @@ const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | und
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 const SESSION_KEY = "dentcare-supabase-session"
 
+/** Where the session lives. Persistent (localStorage) when the person chose to stay signed in on this device,
+ *  otherwise it ends with the browser tab (sessionStorage). Refreshes keep using the same place. */
 function readSession(): SupabaseSession | null {
   if (typeof window === "undefined") return null
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as SupabaseSession | null
+    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY) ?? "null") as SupabaseSession | null
   } catch {
     return null
   }
 }
-function writeSession(session: SupabaseSession | null) {
+function writeSession(session: SupabaseSession | null, persist?: boolean) {
   if (typeof window === "undefined") return
-  if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-  else {
+  if (session) {
+    const keep = persist ?? localStorage.getItem(SESSION_KEY) !== null
+    const [target, other] = keep ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
+    target.setItem(SESSION_KEY, JSON.stringify(session))
+    other.removeItem(SESSION_KEY)
+  } else {
     sessionStorage.removeItem(SESSION_KEY)
-    // Remove credentials stored by the older implementation.
     localStorage.removeItem(SESSION_KEY)
   }
 }
@@ -107,12 +112,12 @@ export const auth = {
     if (data?.access_token) writeSession(normalizeSession(data))
     return data
   },
-  async signInWithPassword(email: string, password: string) {
+  async signInWithPassword(email: string, password: string, remember = true) {
     const data = await request<any>("/auth/v1/token?grant_type=password", {
       method: "POST",
       body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
     })
-    if (data?.access_token) writeSession(normalizeSession(data))
+    if (data?.access_token) writeSession(normalizeSession(data), remember)
     return data
   },
   async signOut() {

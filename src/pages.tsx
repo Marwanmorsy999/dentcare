@@ -322,12 +322,13 @@ export function Login() {
   const [show, setShow] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [authError, setAuthError] = useState("")
+  const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   async function logIn() {
     setAuthError("")
     setSubmitting(true)
     try {
-      await supabase.auth.signInWithPassword(email.trim(), password)
+      await supabase.auth.signInWithPassword(email.trim(), password, remember)
       const session = await supabase.auth.getSession()
       if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
       const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
@@ -450,7 +451,7 @@ export function Login() {
           </label>
           <div className="form-row">
             <label className="check">
-              <input type="checkbox" /> Remember me
+              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> Keep me signed in on this device
             </label>
             <button
               type="button"
