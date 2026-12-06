@@ -26,6 +26,11 @@ export type Patient = {
   registeredOn: string
   registeredBy: string
   allergies: Allergy[]
+  /** Conditions and current medicines, as saved (see decodeHistory). Empty when
+   *  none is recorded, or when the signed-in role cannot read medical data. */
+  medicalHistory: string
+  /** Short clinical flags such as "anticoagulants" or "needs antibiotic cover". */
+  alerts: string
 }
 
 const MONTHS = [
@@ -71,9 +76,9 @@ function slugOf(name: string) {
 
 type Seed = Omit<
   Patient,
-  "slug" | "initials" | "age" | "fullName" | "registeredOn" | "registeredBy"
+  "slug" | "initials" | "age" | "fullName" | "registeredOn" | "registeredBy" | "medicalHistory" | "alerts"
 > &
-  Partial<Pick<Patient, "fullName" | "registeredOn" | "registeredBy">>
+  Partial<Pick<Patient, "fullName" | "registeredOn" | "registeredBy" | "medicalHistory" | "alerts">>
 
 function build(seed: Seed): Patient {
   return {
@@ -83,6 +88,8 @@ function build(seed: Seed): Patient {
     age: ageAt(seed.dob),
     registeredOn: seed.lastVisit === "Not recorded" ? shortDate(TODAY) : seed.lastVisit,
     registeredBy: "",
+    medicalHistory: "",
+    alerts: "",
     ...seed,
   }
 }
@@ -123,6 +130,8 @@ export async function refreshPatients(options: { includeMedicalData?: boolean } 
         registeredOn: row.registered_on ?? shortDate(TODAY),
         registeredBy: row.registered_by ?? "",
         allergies: medical?.allergies ?? [],
+        medicalHistory: medical?.medical_history ?? "",
+        alerts: medical?.alerts ?? "",
       }
     })
     patients.splice(0, patients.length, ...mapped)
@@ -192,6 +201,36 @@ export async function registerPatient(input: {
     registered_by: patient.registeredBy || null,
   })
   patients.push(patient)
+  return patient
+}
+
+/** Saves allergies, history and alerts to patient_medical_data (clinicians only —
+ *  the database refuses anyone else) and updates the in-memory record on success. */
+export async function saveMedicalData(
+  slug: string,
+  input: { allergies: Allergy[]; medicalHistory: string; alerts: string },
+) {
+  const patient = patients.find((item) => item.slug === slug)
+  if (!patient) throw new Error("Patient record not found.")
+  const allergies = input.allergies
+    .map((a) => ({ agent: a.agent.trim(), reaction: a.reaction.trim() }))
+    .filter((a) => a.agent)
+  const result = await supabase.from("patient_medical_data").upsert(
+    {
+      patient_slug: slug,
+      allergies,
+      medical_history: input.medicalHistory.trim(),
+      alerts: input.alerts.trim(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "patient_slug" },
+  )
+  if (!Array.isArray(result.data) || result.data.length !== 1) {
+    throw new Error("The medical record was not confirmed by the database.")
+  }
+  patient.allergies = allergies
+  patient.medicalHistory = input.medicalHistory.trim()
+  patient.alerts = input.alerts.trim()
   return patient
 }
 

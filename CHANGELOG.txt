@@ -135,3 +135,28 @@ Verification performed
   not-found page. Known issues fixed and re-verified: hero gradient
   blends smoothly in both themes; "Today" card treatment text wraps with
   no truncation.
+
+
+Clinical informatics pass (BMD302 lectures 1-6)
+===============================================
+No database migration needed; everything uses existing tables and columns.
+
+- Medical history & allergies now save. The registration form's history and
+  allergy fields were never stored, so no allergy alert could ever appear.
+  Clinicians (admin/dentist/hygienist) can take history at registration or from
+  the patient record; receptionists see a note that clinicians record it.
+  Stored in patient_medical_data (allergies, medical_history, alerts).
+- Clinical notes are SOAP (Subjective / Objective / Assessment / Plan), with a
+  note type (Examination, Procedure, Follow-up, Emergency, Addendum, Late
+  entry), signed with the author's name and the time. Entries stay permanent.
+  Older free-text notes still display unchanged.
+- Prescriptions check the chosen patient's allergies (direct match and common
+  cross-reactions). A conflict blocks issuing until the dentist ticks an
+  override, which is written onto the prescription. A warning shows when a
+  patient has no allergy data on file.
+- Patient overview: new timeline (visits, notes, prescriptions, invoices).
+- Dashboard: "Before the next patient" (allergies, alerts, missing history for
+  today's patients), "Next 7 days" load chart, named recall list; allergy
+  badge on today's schedule.
+- Receptionists no longer see "No allergies recorded" (they cannot read it).
+- Tests: +23 (clinical logic, SOAP note rendering).

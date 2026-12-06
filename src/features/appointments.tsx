@@ -585,7 +585,14 @@ export function TodaySchedule({ clinician }: { clinician?: string }) {
                   <small>{endTime(a)}</small>
                 </span>
                 <span className="schedule-preview-body">
-                  <strong>{a.patientName}</strong>
+                  <strong>
+                    {a.patientName}
+                    {p && (p.allergies.length > 0 || p.alerts) && (
+                      <span className="badge badge-red" style={{ marginLeft: 8 }} title={p.allergies.map((x) => x.agent).join(", ") || p.alerts}>
+                        {p.allergies.length > 0 ? "Allergy" : "Alert"}
+                      </span>
+                    )}
+                  </strong>
                   <small>{a.reason}</small>
                 </span>
                 <span className="schedule-preview-status">{a.status}</span>

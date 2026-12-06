@@ -1586,3 +1586,47 @@ a.table-row > span { min-width: 0 }
 @media print {
   .topbar, .sidebar, aside, header, footer, .theme-toggle, .app-footer { display: none !important }
 }
+
+/* ── Clinical record: medical history, timeline, SOAP notes, dashboard prep ── */
+.amber-text { color: var(--amber-ink) }
+.med-record { display: grid; gap: 14px }
+.med-row small { display: block; margin-bottom: 3px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted) }
+.med-row p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap }
+.med-allergies { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px }
+.med-allergies li { padding: 5px 10px; border: 1px solid var(--red-line); border-radius: 999px; background: var(--red-bg); color: var(--red-ink); font-size: 12.5px }
+.med-allergies li span { opacity: .8 }
+
+.timeline { list-style: none; margin: 0; padding: 0 }
+.timeline li + li { border-top: 1px solid var(--border-soft) }
+.timeline a, .timeline li > div { display: flex; align-items: center; gap: 12px; padding: 11px 6px; border-radius: var(--r-md); color: inherit; text-decoration: none }
+.timeline a:hover { background: var(--raise) }
+.timeline-dot { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--tint-blue); color: var(--blue-ink) }
+.timeline-dot.note { background: var(--green-bg); color: var(--green-ink) }
+.timeline-dot.prescription { background: var(--amber-bg); color: var(--amber-ink) }
+.timeline-dot.invoice { background: var(--raise); color: var(--ink-2) }
+.timeline-body { display: flex; flex-direction: column; min-width: 0; flex: 1 }
+.timeline-body strong { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.timeline-body small { font-size: 11.5px; color: var(--muted) }
+.timeline time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+
+.soap-form textarea { min-height: 78px }
+.soap-form .field > span b, .soap-view dt b { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 5px; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700 }
+.soap-view { margin: 10px 0 0; display: grid; gap: 10px }
+.soap-view dt { margin: 0 0 3px; font-size: 11.5px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--muted) }
+.soap-view dd { margin: 0; font-size: 13px; line-height: 1.65; color: var(--ink-2); white-space: pre-wrap }
+.note-time { font-weight: 400; color: var(--muted) }
+
+.prep-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--r-md); color: inherit; text-decoration: none }
+.prep-row:hover { background: var(--raise) }
+.prep-row + .prep-row { border-top: 1px solid var(--border-soft) }
+.prep-row time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 40px }
+.prep-row strong { font-size: 13px; color: var(--ink) }
+.prep-row .prep-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto }
+.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; height: 120px }
+.week-bars a { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; color: inherit; text-decoration: none }
+.week-bars .bar { width: 100%; max-width: 38px; min-height: 4px; border-radius: 6px 6px 2px 2px; background: var(--tint-line) }
+.week-bars a.today .bar { background: var(--blue) }
+.week-bars b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink) }
+.week-bars small { font-size: 11px; color: var(--muted) }
+.rx-conflict { margin: 12px 0 }
+.rx-conflict label { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; font-weight: 600 }
