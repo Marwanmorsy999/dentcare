@@ -160,3 +160,22 @@ No database migration needed; everything uses existing tables and columns.
   badge on today's schedule.
 - Receptionists no longer see "No allergies recorded" (they cannot read it).
 - Tests: +23 (clinical logic, SOAP note rendering).
+
+
+Clinical informatics pass 2 (BMD302 lectures 3, 4, 6)
+=====================================================
+Migration 20261207120000 (applied to the live project, file in supabase/migrations).
+
+- Corrections: "Correct this note" saves a new signed entry linked to the
+  original with a required reason. The original stays readable, struck through
+  and marked Corrected. Enforced in the database (reason required, same patient).
+- Problem list: numbered problems per patient (active/resolved); each note can
+  be linked to a problem and shows it as a tag.
+- Vitals: blood pressure, pulse, temperature, SpO2, weight with range checks
+  (also enforced by the database), swapped-BP and big-change warnings, trend
+  lines, and a one-click "insert latest vitals" in the Objective section.
+- Prescribing: dose-range checks (single and daily), drug interactions against
+  the patient's recorded medicines, duplicate-prescription warning, and
+  one-click common orders. Only serious alerts need an override; the rest are
+  shown quietly to limit alert fatigue. Overrides are written on the prescription.
+- Tests: 90 total (+25).

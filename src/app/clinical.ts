@@ -219,3 +219,251 @@ export function parseAllergyLines(text: string): Allergy[] {
 export function formatAllergyLines(allergies: Allergy[]): string {
   return allergies.map((a) => (a.reaction ? `${a.agent} — ${a.reaction}` : a.agent)).join("\n")
 }
+
+/* ------------------------------------------------------------ corrections */
+
+export const CORRECTION_TAG = "Correction"
+
+/** Who corrected what. Notes are never edited; a correction is a new note that
+ *  points at the one it replaces, and the original stays readable. */
+export function correctionMap<T extends { key: string; amendsId?: string | null }>(notes: T[]): Map<string, T> {
+  const map = new Map<string, T>()
+  for (const note of notes) if (note.amendsId) map.set(note.amendsId, note)
+  return map
+}
+
+/* ----------------------------------------------------------------- vitals */
+
+export type VitalsInput = {
+  systolic?: number
+  diastolic?: number
+  pulse?: number
+  temperatureC?: number
+  spo2?: number
+  weightKg?: number
+}
+
+export type VitalsIssue = { level: "error" | "warning"; message: string }
+
+/** Empty box -> undefined, anything unreadable -> NaN (caught by checkVitals). */
+export function readNumber(text: string): number | undefined {
+  const t = text.trim()
+  return t === "" ? undefined : Number(t)
+}
+
+const LIMITS: [keyof VitalsInput, string, number, number][] = [
+  ["systolic", "Systolic pressure", 50, 260],
+  ["diastolic", "Diastolic pressure", 30, 160],
+  ["pulse", "Pulse", 25, 220],
+  ["temperatureC", "Temperature", 30, 45],
+  ["spo2", "Oxygen saturation", 50, 100],
+  ["weightKg", "Weight", 1, 400],
+]
+
+/** Range, consistency and change-since-last checks (lecture 4: data validation).
+ *  Errors stop the save; warnings are shown but the reading is still recorded. */
+export function checkVitals(v: VitalsInput, previous?: VitalsInput): VitalsIssue[] {
+  const issues: VitalsIssue[] = []
+  const given = LIMITS.filter(([key]) => v[key] !== undefined)
+  if (given.length === 0) return [{ level: "error", message: "Enter at least one measurement." }]
+
+  for (const [key, label, min, max] of given) {
+    const value = v[key] as number
+    if (!Number.isFinite(value)) issues.push({ level: "error", message: `${label} must be a number.` })
+    else if (value < min || value > max) issues.push({ level: "error", message: `${label} must be between ${min} and ${max}.` })
+  }
+  if ((v.systolic === undefined) !== (v.diastolic === undefined)) {
+    issues.push({ level: "error", message: "Enter both systolic and diastolic pressure." })
+  }
+  if (v.systolic !== undefined && v.diastolic !== undefined && v.systolic <= v.diastolic) {
+    issues.push({ level: "error", message: "Systolic must be higher than diastolic. Check the two numbers aren’t swapped." })
+  }
+  if (issues.some((i) => i.level === "error")) return issues
+
+  if (v.systolic !== undefined && v.diastolic !== undefined) {
+    const bp = bpCategory(v.systolic, v.diastolic)
+    if (bp.tone !== "green") issues.push({ level: "warning", message: `Blood pressure ${v.systolic}/${v.diastolic}: ${bp.label.toLowerCase()}.` })
+  }
+  if (v.pulse !== undefined && (v.pulse > 100 || v.pulse < 50)) {
+    issues.push({ level: "warning", message: `Pulse ${v.pulse} bpm is ${v.pulse > 100 ? "fast" : "slow"}.` })
+  }
+  if (v.temperatureC !== undefined && v.temperatureC >= 38) {
+    issues.push({ level: "warning", message: `Temperature ${v.temperatureC} °C: fever.` })
+  }
+  if (v.spo2 !== undefined && v.spo2 < 94) {
+    issues.push({ level: "warning", message: `Oxygen saturation ${v.spo2}% is low.` })
+  }
+  if (previous) {
+    if (v.systolic !== undefined && previous.systolic !== undefined && Math.abs(v.systolic - previous.systolic) >= 40) {
+      issues.push({ level: "warning", message: `Systolic changed by ${Math.abs(v.systolic - previous.systolic)} since the last reading. Re-check the entry.` })
+    }
+    if (v.weightKg !== undefined && previous.weightKg !== undefined && Math.abs(v.weightKg - previous.weightKg) >= 5) {
+      issues.push({ level: "warning", message: `Weight changed by ${Math.abs(Math.round((v.weightKg - previous.weightKg) * 10) / 10)} kg since the last reading. Re-check the entry.` })
+    }
+  }
+  return issues
+}
+
+export function bpCategory(systolic: number, diastolic: number): { label: string; tone: "green" | "amber" | "red" | "blue" } {
+  if (systolic >= 180 || diastolic >= 110) return { label: "Severely raised — review before treatment", tone: "red" }
+  if (systolic >= 140 || diastolic >= 90) return { label: "Raised", tone: "amber" }
+  if (systolic < 90 || diastolic < 60) return { label: "Low", tone: "blue" }
+  return { label: "Normal", tone: "green" }
+}
+
+export function vitalsSummary(v: VitalsInput): string {
+  const parts: string[] = []
+  if (v.systolic !== undefined && v.diastolic !== undefined) parts.push(`BP ${v.systolic}/${v.diastolic} mmHg`)
+  if (v.pulse !== undefined) parts.push(`pulse ${v.pulse}`)
+  if (v.temperatureC !== undefined) parts.push(`${v.temperatureC} °C`)
+  if (v.spo2 !== undefined) parts.push(`SpO₂ ${v.spo2}%`)
+  if (v.weightKg !== undefined) parts.push(`${v.weightKg} kg`)
+  return parts.join(" · ")
+}
+
+/* ------------------------------------------- prescribing: doses & checks */
+
+export type RxAlert = {
+  /** block = needs an explicit override; warn = shown plainly; info = quiet note */
+  level: "block" | "warn" | "info"
+  kind: "allergy" | "interaction" | "dose" | "duplicate" | "child"
+  message: string
+}
+
+type DoseEntry = { names: string[]; maxSingleMg: number; maxDailyMg: number }
+
+/** Adult maximums for common dental medicines. Deliberately short and conservative;
+ *  a drug that is not listed is simply not checked. */
+const DOSES: DoseEntry[] = [
+  { names: ["paracetamol", "acetaminophen", "panadol", "adol", "cetal"], maxSingleMg: 1000, maxDailyMg: 4000 },
+  { names: ["ibuprofen", "brufen", "advil"], maxSingleMg: 800, maxDailyMg: 2400 },
+  { names: ["diclofenac", "voltaren", "cataflam"], maxSingleMg: 75, maxDailyMg: 150 },
+  { names: ["naproxen"], maxSingleMg: 550, maxDailyMg: 1250 },
+  { names: ["amoxicillin", "amoxil"], maxSingleMg: 1000, maxDailyMg: 3000 },
+  { names: ["metronidazole", "flagyl"], maxSingleMg: 800, maxDailyMg: 2400 },
+  { names: ["clindamycin", "dalacin"], maxSingleMg: 600, maxDailyMg: 1800 },
+  { names: ["azithromycin", "zithromax"], maxSingleMg: 500, maxDailyMg: 500 },
+]
+
+const findDose = (medication: string) => {
+  const drug = norm(medication)
+  if (/[+/]/.test(drug)) return undefined // combinations: strengths are ambiguous
+  return DOSES.find((d) => d.names.some((n) => drug.includes(n)))
+}
+
+/** "500 mg" -> 500, "1 g" -> 1000, "1.5g" -> 1500. Anything else -> null. */
+export function parseDoseMg(dosage: string): number | null {
+  const m = norm(dosage).match(/(\d+(?:[.,]\d+)?)\s*(mg|g|gm|gram|grams|mcg)\b/)
+  if (!m) return null
+  const n = Number(m[1].replace(",", "."))
+  if (!Number.isFinite(n)) return null
+  return m[2] === "mg" ? n : m[2] === "mcg" ? n / 1000 : n * 1000
+}
+
+/** "Three times daily" -> 3, "every 8 hours" -> 3, "As required" -> null. */
+export function timesPerDay(frequency: string): number | null {
+  const f = norm(frequency)
+  if (/as (required|needed)|prn/.test(f)) return null
+  const hours = f.match(/every\s*(\d+)\s*(?:h|hr|hrs|hours?)\b/) ?? f.match(/\bq(\d+)h\b/)
+  if (hours && Number(hours[1]) > 0) return Math.floor(24 / Number(hours[1]))
+  const times = f.match(/(\d+)\s*(?:x|times?)\b/)
+  if (times) return Number(times[1])
+  if (/\b(four times|qid|qds|q\.i\.d)/.test(f)) return 4
+  if (/\b(three times|thrice|tid|tds|t\.d\.s)/.test(f)) return 3
+  if (/\b(twice|bid|bd|b\.i\.d)\b/.test(f)) return 2
+  if (/\b(once|daily|od|qd)\b/.test(f)) return 1
+  return null
+}
+
+export function doseAlerts(medication: string, dosage: string, frequency: string, ageYears?: number): RxAlert[] {
+  const entry = findDose(medication)
+  if (!entry) return []
+  if (ageYears !== undefined && ageYears < 12) {
+    return [{ level: "warn", kind: "child", message: `Patient is ${ageYears}: adult dose limits are not applied. Calculate the dose by weight.` }]
+  }
+  const mg = parseDoseMg(dosage)
+  if (mg === null) return []
+  const out: RxAlert[] = []
+  if (mg > entry.maxSingleMg) {
+    const severe = mg > entry.maxSingleMg * 2
+    out.push({
+      level: severe ? "block" : "warn",
+      kind: "dose",
+      message: `${mg} mg in one dose is above the usual adult maximum of ${entry.maxSingleMg} mg${severe ? " — check for a typing error" : ""}.`,
+    })
+  }
+  const per = timesPerDay(frequency)
+  if (per !== null) {
+    const daily = mg * per
+    if (daily > entry.maxDailyMg) {
+      out.push({
+        level: daily > entry.maxDailyMg * 1.5 ? "block" : "warn",
+        kind: "dose",
+        message: `${mg} mg × ${per} a day is ${daily} mg, above the usual adult maximum of ${entry.maxDailyMg} mg a day.`,
+      })
+    }
+  }
+  return out
+}
+
+const NSAIDS = ["ibuprofen", "brufen", "diclofenac", "voltaren", "cataflam", "naproxen", "aspirin", "ketorolac", "ketoprofen", "mefenamic", "celecoxib", "etoricoxib", "meloxicam", "piroxicam"]
+const ANTICOAGULANTS = ["warfarin", "acenocoumarol", "sintrom", "rivaroxaban", "xarelto", "apixaban", "eliquis", "dabigatran", "heparin", "enoxaparin", "clexane"]
+const ANTIPLATELETS = ["aspirin", "clopidogrel", "plavix"]
+const MACROLIDES = ["erythromycin", "azithromycin", "clarithromycin", "zithromax"]
+const ACE_ARB = ["lisinopril", "enalapril", "ramipril", "captopril", "perindopril", "losartan", "valsartan", "candesartan", "telmisartan", "irbesartan"]
+const SEDATIVES = ["diazepam", "alprazolam", "clonazepam", "lorazepam", "bromazepam", "xanax", "valium"]
+const OPIOIDS = ["codeine", "tramadol", "morphine", "oxycodone", "tramal"]
+
+type Rule = { when: string[]; with: string[]; level: "block" | "warn"; message: string }
+const RULES: Rule[] = [
+  { when: NSAIDS, with: ANTICOAGULANTS, level: "block", message: "raises the risk of serious bleeding" },
+  { when: NSAIDS, with: ANTIPLATELETS, level: "warn", message: "adds to the bleeding and stomach risk" },
+  { when: ["metronidazole", "flagyl", "fluconazole", "miconazole", ...MACROLIDES], with: ["warfarin", "acenocoumarol", "sintrom"], level: "block", message: "can sharply raise the effect of warfarin" },
+  { when: NSAIDS, with: ["methotrexate"], level: "block", message: "can cause methotrexate toxicity" },
+  { when: ["trimethoprim", "sulfamethoxazole", "bactrim", "septrin", "co-trimoxazole"], with: ["methotrexate", "warfarin"], level: "block", message: "can cause toxicity or bleeding" },
+  { when: OPIOIDS, with: SEDATIVES, level: "block", message: "together can slow breathing dangerously" },
+  { when: NSAIDS, with: ACE_ARB, level: "warn", message: "can weaken blood-pressure control and strain the kidneys" },
+  { when: NSAIDS, with: ["prednisolone", "prednisone", "dexamethasone", "hydrocortisone"], level: "warn", message: "raises the risk of stomach bleeding" },
+]
+
+const hasAny = (text: string, words: string[]) => words.some((w) => text.includes(w))
+
+/** Checks a new prescription against the patient's recorded current medicines. */
+export function interactionAlerts(medication: string, currentMedicines: string): RxAlert[] {
+  const drug = norm(medication)
+  const current = norm(currentMedicines)
+  if (!drug || !current) return []
+  const out: RxAlert[] = []
+  for (const rule of RULES) {
+    if (!hasAny(drug, rule.when)) continue
+    const hit = rule.with.find((w) => current.includes(w))
+    if (!hit) continue
+    if (drug.includes(hit)) continue // never flag a drug against itself
+    out.push({ level: rule.level, kind: "interaction", message: `${medication.trim()} with ${hit} (on the patient's medicines) ${rule.message}.` })
+  }
+  return out
+}
+
+/** Same drug already prescribed to this patient in the last two weeks. */
+export function duplicateAlerts(medication: string, recent: { medication: string; date: string }[], now = Date.now()): RxAlert[] {
+  const drug = norm(medication)
+  if (drug.length < 3) return []
+  const first = drug.split(" ")[0]
+  const hit = recent.find((r) => {
+    const t = Date.parse(r.date)
+    return !Number.isNaN(t) && now - t >= 0 && now - t <= 14 * 86400000 && norm(r.medication).split(" ")[0] === first
+  })
+  return hit ? [{ level: "warn", kind: "duplicate", message: `${hit.medication} was already prescribed to this patient on ${hit.date}.` }] : []
+}
+
+export type CommonOrder = { label: string; medication: string; dosage: string; frequency: string; duration: string; notes: string }
+
+/** One-click pre-built orders (lecture 4): confirm or change instead of typing. */
+export const COMMON_ORDERS: CommonOrder[] = [
+  { label: "Amoxicillin 500 mg", medication: "Amoxicillin", dosage: "500 mg", frequency: "Three times daily", duration: "5 days", notes: "Complete the course." },
+  { label: "Ibuprofen 400 mg", medication: "Ibuprofen", dosage: "400 mg", frequency: "Three times daily", duration: "3 days", notes: "Take after food." },
+  { label: "Paracetamol 1 g", medication: "Paracetamol", dosage: "1000 mg", frequency: "Four times daily", duration: "3 days", notes: "Maximum 4 doses in 24 hours." },
+  { label: "Metronidazole 400 mg", medication: "Metronidazole", dosage: "400 mg", frequency: "Three times daily", duration: "5 days", notes: "Avoid alcohol during the course and for 48 hours after." },
+  { label: "Clindamycin 300 mg", medication: "Clindamycin", dosage: "300 mg", frequency: "Four times daily", duration: "5 days", notes: "For penicillin-allergic patients. Report severe diarrhoea." },
+  { label: "Chlorhexidine 0.2% rinse", medication: "Chlorhexidine 0.2% mouthwash", dosage: "10 ml", frequency: "Twice daily", duration: "7 days", notes: "Rinse for 1 minute, then spit out. Do not swallow." },
+]

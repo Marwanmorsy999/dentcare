@@ -101,8 +101,8 @@ import {
 } from "./app/patients"
 import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./features/billing"
 import { ReportsPage } from "./features/reports"
-import { MedicalRecordCard, NoteEntry, PatientTimeline, SoapForm, type NoteView } from "./features/clinical"
-import { allergyConflicts, decodeHistory, encodeFindings, encodeHistory, entryTime, parseAllergyLines, toneForTag } from "./app/clinical"
+import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
+import { COMMON_ORDERS, CORRECTION_TAG, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
 import { balanceOf, isOverdue, useBilling, useBillingSync } from "./app/billing"
 
 export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
@@ -906,6 +906,7 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
   const patient = portal ? portalPatient : routePatient
   const practice = usePractice()
+  const outlet = useOutletContext<{ role?: string }>()
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
   const [savingPatient, setSavingPatient] = useState(false)
@@ -1068,6 +1069,8 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
             </div>
           </Card>
           <MedicalRecordCard patient={patient} portal={portal} onSaved={() => setTick((t) => t + 1)} />
+          {!portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "") && <ProblemListCard patient={patient} />}
+          {!portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "") && <VitalsCard patient={patient} />}
           {!portal && <PatientTimeline patient={patient} />}
         </div>
         <div className="stack">
@@ -1281,6 +1284,8 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   const canWrite = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
   const [notes, setNotes] = useState<NoteView[]>([])
+  const { problems } = useProblems(canWrite || portal ? slug : undefined)
+  const { rows: vitalRows } = useVitals(canWrite ? slug : undefined)
   const [noteSaved, setNoteSaved] = useState(false)
   const [noteError, setNoteError] = useState("")
   const [savingNote, setSavingNote] = useState(false)
@@ -1302,6 +1307,9 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
           tag: row.tag ?? "Examination",
           findings: row.findings,
           plan: row.plan ?? "",
+          amendsId: row.amends_note_id ?? null,
+          amendmentReason: row.amendment_reason ?? "",
+          problemId: row.problem_id ?? null,
         })))
       })
       .catch((error) => {
@@ -1310,7 +1318,14 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     return () => { cancelled = true }
   }, [slug])
 
-  async function saveNote(value: { title: string; tag: string; soap: import("./app/clinical").Soap }) {
+  async function writeNote(input: {
+    title: string
+    tag: string
+    soap: Soap
+    problemId?: string | null
+    amendsId?: string | null
+    reason?: string
+  }) {
     if (!patient) return false
     setSavingNote(true)
     setNoteError("")
@@ -1318,23 +1333,30 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     const id = "note-" + crypto.randomUUID()
     const date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
     const clinician = outlet?.name || patient.clinician
-    const findings = encodeFindings(value.soap)
-    const plan = value.soap.plan.trim() || "No plan recorded."
+    const findings = encodeFindings(input.soap)
+    const plan = input.soap.plan.trim() || "No plan recorded."
     try {
       const result = await supabase.from("clinical_notes").insert({
         id,
         patient_slug: patient.slug,
         date,
         clinician,
-        title: value.title.trim(),
-        tag: value.tag,
-        tone: toneForTag(value.tag),
+        title: input.title.trim(),
+        tag: input.tag,
+        tone: toneForTag(input.tag),
         findings,
         plan,
+        problem_id: input.problemId || null,
+        amends_note_id: input.amendsId || null,
+        amendment_reason: input.reason ?? null,
       })
       const created = Array.isArray(result?.data) ? result.data[0]?.created_at : undefined
       setNotes((current) => [
-        { key: id, date, time: entryTime(created ?? new Date().toISOString()), clinician, title: value.title.trim(), tag: value.tag, findings, plan },
+        {
+          key: id, date, time: entryTime(created ?? new Date().toISOString()), clinician, title: input.title.trim(),
+          tag: input.tag, findings, plan, amendsId: input.amendsId ?? null, amendmentReason: input.reason ?? "",
+          problemId: input.problemId ?? null,
+        },
         ...current,
       ])
       setNoteSaved(true)
@@ -1345,6 +1367,28 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     } finally {
       setSavingNote(false)
     }
+  }
+
+  const saveNote = (value: { title: string; tag: string; soap: Soap; problemId: string }) =>
+    writeNote({ title: value.title, tag: value.tag, soap: value.soap, problemId: value.problemId })
+
+  async function correctNote(original: NoteView, reason: string, soap: Soap) {
+    return writeNote({
+      title: original.title,
+      tag: CORRECTION_TAG,
+      soap,
+      problemId: original.problemId ?? null,
+      amendsId: original.key,
+      reason,
+    })
+  }
+
+  const corrections = correctionMap(notes)
+  const byKey = new Map(notes.map((n) => [n.key, n]))
+  const problemLabel = (n: NoteView) => {
+    const id = n.problemId
+    const problem = id ? problems.find((p) => p.id === id) : undefined
+    return problem ? `#${problem.number} ${problem.title}` : undefined
   }
 
   if (!patient) return <NoPatientSelected purpose="clinical notes" />
@@ -1366,12 +1410,28 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
           <SectionHead title="Note history" action={`${notes.length} entries`} />
           {noteError && <Notice tone="danger">{noteError}</Notice>}
           {noteSaved && <Notice tone="success">Note signed and recorded. Entries cannot be edited — add an addendum to correct one.</Notice>}
-          {canWrite && <SoapForm allergyText={patient.allergies.length ? allergiesText(patient) : ""} saving={savingNote} onSubmit={saveNote} />}
+          {canWrite && (
+            <SoapForm
+              allergyText={patient.allergies.length ? allergiesText(patient) : ""}
+              vitalsText={vitalRows[0] ? vitalsSummary(vitalRows[0]) : ""}
+              problems={problems}
+              saving={savingNote}
+              onSubmit={saveNote}
+            />
+          )}
           {notes.length === 0 ? (
             <Notice tone="info">{portal ? "No clinical notes have been published to your portal yet." : "No clinical notes are recorded for this patient yet."}</Notice>
           ) : (
             <div className="note-list">
-              {notes.map((note) => <NoteEntry key={note.key} note={note} />)}
+              {notes.map((note) => (
+                <NoteEntry
+                  key={note.key}
+                  note={{ ...note, problemLabel: problemLabel(note) }}
+                  correctedBy={corrections.get(note.key)}
+                  amends={note.amendsId ? byKey.get(note.amendsId) : undefined}
+                  onCorrect={canWrite && !corrections.has(note.key) ? correctNote : undefined}
+                />
+              ))}
             </div>
           )}
         </Card>
@@ -3334,8 +3394,20 @@ export function Prescriptions() {
   const [override, setOverride] = useState(false)
   const chosen = patients.find((item) => item.slug === form.patientSlug)
   const conflicts = chosen ? allergyConflicts(form.medication, chosen.allergies) : []
+  const buildAlerts = (patient: Patient | undefined): RxAlert[] => {
+    if (!patient || !form.medication.trim()) return []
+    return [
+      ...allergyConflicts(form.medication, patient.allergies).map((c): RxAlert => ({ level: "block", kind: "allergy", message: `${c.reason} (${c.allergy.reaction}).` })),
+      ...interactionAlerts(form.medication, decodeHistory(patient.medicalHistory).medicines),
+      ...doseAlerts(form.medication, form.dosage, form.frequency, patient.age > 0 ? patient.age : undefined),
+      ...duplicateAlerts(form.medication, items.filter((i) => i.patientSlug === patient.slug)),
+    ]
+  }
+  const rxAlerts = buildAlerts(chosen)
+  const blocking = rxAlerts.filter((a) => a.level === "block")
+  const advisory = rxAlerts.filter((a) => a.level !== "block")
   const noAllergyData = !!chosen && chosen.allergies.length === 0 && !chosen.medicalHistory && !chosen.alerts
-  useEffect(() => setOverride(false), [form.patientSlug, form.medication])
+  useEffect(() => setOverride(false), [form.patientSlug, form.medication, form.dosage, form.frequency])
 
   useEffect(() => {
     let cancelled = false
@@ -3375,9 +3447,9 @@ export function Prescriptions() {
       setError("Choose a patient and enter medication and dosage.")
       return
     }
-    const hits = allergyConflicts(form.medication, patient.allergies)
+    const hits = buildAlerts(patient).filter((a) => a.level === "block")
     if (hits.length && !override) {
-      setError("This medication conflicts with a recorded allergy. Review the alert before issuing.")
+      setError("This prescription has a safety alert. Review it before issuing.")
       return
     }
     setError("")
@@ -3393,7 +3465,7 @@ export function Prescriptions() {
       duration: form.duration,
       notes: [
         form.notes.trim(),
-        hits.length ? `Allergy alert overridden by ${outlet?.name || form.clinician}: ${hits.map((h) => h.reason).join("; ")}.` : "",
+        hits.length ? `Safety alert overridden by ${outlet?.name || form.clinician}: ${hits.map((h) => h.message).join(" ")}` : "",
       ].filter(Boolean).join("\n"),
       clinician: form.clinician,
       date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
@@ -3456,6 +3528,22 @@ export function Prescriptions() {
       {canIssue ? (
         <Card>
           <SectionHead title="Issue prescription" />
+          <div className="rx-orders" aria-label="Common orders">
+            {COMMON_ORDERS.map((order) => {
+              const risky = !!chosen && allergyConflicts(order.medication, chosen.allergies).length > 0
+              return (
+                <button
+                  type="button"
+                  key={order.label}
+                  className={risky ? "risky" : undefined}
+                  title={risky ? "Conflicts with a recorded allergy" : "Fill in this common order"}
+                  onClick={() => setForm((current) => ({ ...current, medication: order.medication, dosage: order.dosage, frequency: order.frequency, duration: order.duration, notes: order.notes }))}
+                >
+                  {order.label}
+                </button>
+              )
+            })}
+          </div>
           <div className="form-grid">
             <SelectField label="Patient *" value={form.patientSlug} onChange={(e) => setField("patientSlug", e.target.value)}>
               <option value="">Select a patient</option>
@@ -3464,7 +3552,7 @@ export function Prescriptions() {
             <Field label="Medication *" value={form.medication} onChange={(e) => setField("medication", e.target.value)} placeholder="Medication name" />
             <Field label="Dosage *" value={form.dosage} onChange={(e) => setField("dosage", e.target.value)} placeholder="e.g. 500 mg" />
             <SelectField label="Frequency" value={form.frequency} onChange={(e) => setField("frequency", e.target.value)}>
-              <option>Once daily</option><option>Twice daily</option><option>Three times daily</option><option>As required</option>
+              <option>Once daily</option><option>Twice daily</option><option>Three times daily</option><option>Four times daily</option><option>As required</option>
             </SelectField>
             <SelectField label="Duration" value={form.duration} onChange={(e) => setField("duration", e.target.value)}>
               <option>3 days</option><option>5 days</option><option>7 days</option><option>14 days</option><option>Ongoing</option>
@@ -3474,25 +3562,32 @@ export function Prescriptions() {
             </SelectField>
           </div>
           <label className="field"><span>Notes</span><textarea value={form.notes} onChange={(e) => setField("notes", e.target.value)} placeholder="Special instructions." /></label>
-          {conflicts.length > 0 && (
+          {blocking.length > 0 && (
             <div className="rx-conflict">
               <Notice tone="danger">
-                <strong>Allergy conflict — {chosen?.name}</strong>
+                <strong>Safety alert — {chosen?.name}</strong>
                 <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-                  {conflicts.map((c) => <li key={c.allergy.agent}>{c.reason} ({c.allergy.reaction})</li>)}
+                  {blocking.map((a) => <li key={a.message}>{a.message}</li>)}
                 </ul>
                 <label>
                   <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
-                  I have reviewed this allergy and still want to prescribe it. This will be written on the prescription.
+                  I have reviewed this and still want to prescribe it. This will be written on the prescription.
                 </label>
               </Notice>
             </div>
           )}
-          {conflicts.length === 0 && noAllergyData && (
+          {advisory.length > 0 && (
+            <Notice tone="warning">
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {advisory.map((a) => <li key={a.message}>{a.message}</li>)}
+              </ul>
+            </Notice>
+          )}
+          {blocking.length === 0 && noAllergyData && (
             <Notice tone="warning">No allergy or medical history is on file for {chosen?.name}. Confirm allergies with the patient before prescribing.</Notice>
           )}
           <div className="form-actions">
-            <Button disabled={saving || !form.patientSlug || !form.medication.trim() || !form.dosage.trim() || (conflicts.length > 0 && !override)} onClick={() => void issue()}><Check size={16} /> {saving ? "Saving…" : "Issue prescription"}</Button>
+            <Button disabled={saving || !form.patientSlug || !form.medication.trim() || !form.dosage.trim() || (blocking.length > 0 && !override)} onClick={() => void issue()}><Check size={16} /> {saving ? "Saving…" : "Issue prescription"}</Button>
           </div>
         </Card>
       ) : <Notice tone="info">Prescription issue and edit permissions are restricted to dentists and administrators.</Notice>}

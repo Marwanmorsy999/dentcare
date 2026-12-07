@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest"
 import {
+  CORRECTION_TAG,
   allergyConflicts,
+  bpCategory,
+  checkVitals,
+  correctionMap,
+  doseAlerts,
+  duplicateAlerts,
+  interactionAlerts,
+  parseDoseMg,
+  readNumber,
+  timesPerDay,
+  vitalsSummary,
+  COMMON_ORDERS,
   decodeFindings,
   decodeHistory,
   encodeFindings,
@@ -132,5 +144,140 @@ describe("allergy lines", () => {
   it("round-trips through formatAllergyLines", () => {
     const list = [{ agent: "Aspirin", reaction: "asthma" }]
     expect(parseAllergyLines(formatAllergyLines(list))).toEqual(list)
+  })
+})
+
+describe("corrections", () => {
+  it("maps each corrected note to the note that replaces it", () => {
+    const notes = [
+      { key: "a", amendsId: null },
+      { key: "b", amendsId: "a" },
+    ]
+    const map = correctionMap(notes)
+    expect(map.get("a")?.key).toBe("b")
+    expect(map.has("b")).toBe(false)
+    expect(CORRECTION_TAG).toBe("Correction")
+  })
+})
+
+describe("vitals validation", () => {
+  const errors = (v: Parameters<typeof checkVitals>[0], prev?: Parameters<typeof checkVitals>[1]) =>
+    checkVitals(v, prev).filter((i) => i.level === "error").map((i) => i.message)
+  const warnings = (v: Parameters<typeof checkVitals>[0], prev?: Parameters<typeof checkVitals>[1]) =>
+    checkVitals(v, prev).filter((i) => i.level === "warning").map((i) => i.message)
+
+  it("accepts a normal reading with no issues", () => {
+    expect(checkVitals({ systolic: 120, diastolic: 80, pulse: 72 })).toEqual([])
+  })
+  it("rejects an empty form", () => {
+    expect(errors({})).toHaveLength(1)
+  })
+  it("rejects out-of-range values", () => {
+    expect(errors({ pulse: 400 })[0]).toMatch(/Pulse/)
+    expect(errors({ temperatureC: 3.7 })[0]).toMatch(/Temperature/)
+    expect(errors({ spo2: 101 })[0]).toMatch(/Oxygen/)
+  })
+  it("rejects unreadable numbers", () => {
+    expect(errors({ pulse: readNumber("abc") })[0]).toMatch(/number/)
+    expect(readNumber("  ")).toBeUndefined()
+    expect(readNumber("72")).toBe(72)
+  })
+  it("requires both BP numbers and the right order", () => {
+    expect(errors({ systolic: 120 })[0]).toMatch(/both/)
+    expect(errors({ systolic: 80, diastolic: 120 })[0]).toMatch(/swapped/)
+  })
+  it("warns about raised and severely raised pressure", () => {
+    expect(warnings({ systolic: 150, diastolic: 95 })[0]).toMatch(/raised/)
+    expect(warnings({ systolic: 190, diastolic: 115 })[0]).toMatch(/before treatment/)
+  })
+  it("classifies the lecture example 170/100 as raised", () => {
+    expect(bpCategory(170, 100).label).toBe("Raised")
+  })
+  it("warns on a large change since the last reading", () => {
+    expect(warnings({ systolic: 200, diastolic: 100 }, { systolic: 120 }).join(" ")).toMatch(/changed by 80/)
+    expect(warnings({ weightKg: 90 }, { weightKg: 70 })[0]).toMatch(/20 kg/)
+  })
+  it("summarises a reading", () => {
+    expect(vitalsSummary({ systolic: 120, diastolic: 80, pulse: 70, weightKg: 68.5 })).toBe("BP 120/80 mmHg · pulse 70 · 68.5 kg")
+  })
+})
+
+describe("dose parsing", () => {
+  it("reads mg, g and mcg", () => {
+    expect(parseDoseMg("500 mg")).toBe(500)
+    expect(parseDoseMg("1 g")).toBe(1000)
+    expect(parseDoseMg("1.5g")).toBe(1500)
+    expect(parseDoseMg("two tablets")).toBeNull()
+  })
+  it("reads dose frequency", () => {
+    expect(timesPerDay("Once daily")).toBe(1)
+    expect(timesPerDay("Twice daily")).toBe(2)
+    expect(timesPerDay("Three times daily")).toBe(3)
+    expect(timesPerDay("Four times daily")).toBe(4)
+    expect(timesPerDay("every 8 hours")).toBe(3)
+    expect(timesPerDay("2 x daily")).toBe(2)
+    expect(timesPerDay("As required")).toBeNull()
+  })
+})
+
+describe("dose checks", () => {
+  it("passes a normal dose", () => {
+    expect(doseAlerts("Amoxicillin", "500 mg", "Three times daily", 35)).toEqual([])
+  })
+  it("warns above the single-dose maximum and blocks at double", () => {
+    expect(doseAlerts("Ibuprofen", "1000 mg", "Once daily", 35)[0].level).toBe("warn")
+    expect(doseAlerts("Paracetamol", "5000 mg", "Once daily", 35)[0].level).toBe("block")
+  })
+  it("catches a daily total over the maximum", () => {
+    const alerts = doseAlerts("Paracetamol", "1000 mg", "every 4 hours", 35)
+    expect(alerts.some((a) => /6000 mg/.test(a.message))).toBe(true)
+  })
+  it("does not apply adult limits to a child", () => {
+    const alerts = doseAlerts("Ibuprofen", "400 mg", "Three times daily", 8)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0].kind).toBe("child")
+  })
+  it("ignores unknown drugs, combinations and unreadable doses", () => {
+    expect(doseAlerts("Chlorhexidine", "99999 mg", "Once daily", 35)).toEqual([])
+    expect(doseAlerts("Paracetamol + codeine", "5000 mg", "Once daily", 35)).toEqual([])
+    expect(doseAlerts("Paracetamol", "two tablets", "Once daily", 35)).toEqual([])
+  })
+  it("every pre-built order passes its own checks", () => {
+    for (const order of COMMON_ORDERS) {
+      expect(doseAlerts(order.medication, order.dosage, order.frequency, 35), order.label).toEqual([])
+    }
+  })
+})
+
+describe("interaction checks", () => {
+  it("blocks an NSAID for a patient on warfarin", () => {
+    const a = interactionAlerts("Ibuprofen", "Warfarin 5 mg")
+    expect(a[0].level).toBe("block")
+  })
+  it("only warns for an NSAID with aspirin", () => {
+    expect(interactionAlerts("Diclofenac", "Aspirin 75 mg")[0].level).toBe("warn")
+  })
+  it("blocks metronidazole with warfarin and an opioid with diazepam", () => {
+    expect(interactionAlerts("Metronidazole", "warfarin")[0].level).toBe("block")
+    expect(interactionAlerts("Tramadol", "Diazepam")[0].level).toBe("block")
+  })
+  it("warns for an NSAID with a blood-pressure tablet", () => {
+    expect(interactionAlerts("Ibuprofen", "Lisinopril 10 mg")[0].level).toBe("warn")
+  })
+  it("never flags a drug against itself, or an unrelated drug", () => {
+    expect(interactionAlerts("Aspirin", "aspirin 75 mg")).toEqual([])
+    expect(interactionAlerts("Amoxicillin", "Metformin")).toEqual([])
+    expect(interactionAlerts("Ibuprofen", "")).toEqual([])
+  })
+})
+
+describe("duplicate prescriptions", () => {
+  const now = Date.parse("2026-12-07")
+  it("flags the same drug within 14 days", () => {
+    expect(duplicateAlerts("Amoxicillin 500", [{ medication: "Amoxicillin", date: "01 Dec 2026" }], now)).toHaveLength(1)
+  })
+  it("ignores older prescriptions and other drugs", () => {
+    expect(duplicateAlerts("Amoxicillin", [{ medication: "Amoxicillin", date: "01 Oct 2026" }], now)).toEqual([])
+    expect(duplicateAlerts("Amoxicillin", [{ medication: "Ibuprofen", date: "05 Dec 2026" }], now)).toEqual([])
   })
 })

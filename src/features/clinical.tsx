@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useOutletContext } from "react-router"
 import { AlertTriangle, CalendarDays, Check, CircleDollarSign, ClipboardList, FileText } from "lucide-react"
 import { Badge, Button, Card, Notice } from "../components/ui"
@@ -7,8 +7,14 @@ import { forPatient, useAppointments } from "../app/appointments"
 import { useBilling } from "../app/billing"
 import { saveMedicalData, type Patient } from "../app/patients"
 import {
+  CORRECTION_TAG,
   EMPTY_SOAP,
   NOTE_TYPES,
+  bpCategory,
+  checkVitals,
+  readNumber,
+  vitalsSummary,
+  type VitalsInput,
   decodeFindings,
   decodeHistory,
   encodeHistory,
@@ -314,23 +320,316 @@ export function PatientTimeline({ patient }: { patient: Patient }) {
   )
 }
 
+/* ───────────── problem list (problem-oriented record) ───────────── */
+
+export type Problem = { id: string; number: number; title: string; status: "active" | "resolved"; onset: string }
+
+export function useProblems(slug?: string) {
+  const [problems, setProblems] = useState<Problem[]>([])
+  const [error, setError] = useState("")
+
+  const load = useCallback(async () => {
+    if (!slug) return
+    try {
+      const { data } = await supabase.from("patient_problems").select("*").eq("patient_slug", slug).order("number", { ascending: true })
+      if (!Array.isArray(data)) throw new Error("The problem list could not be loaded.")
+      setProblems(data.map((row: any) => ({ id: row.id, number: row.number, title: row.title, status: row.status, onset: row.onset_date ?? "" })))
+      setError("")
+    } catch (err) {
+      setProblems([])
+      setError(err instanceof Error ? err.message : "The problem list could not be loaded.")
+    }
+  }, [slug])
+
+  useEffect(() => {
+    setProblems([])
+    void load()
+  }, [load])
+
+  async function add(title: string, onset: string) {
+    if (!slug) return
+    await supabase.from("patient_problems").insert({
+      id: "prob-" + crypto.randomUUID(),
+      patient_slug: slug,
+      title: title.trim(),
+      onset_date: onset.trim() || null,
+    })
+    await load()
+  }
+
+  async function setStatus(id: string, status: "active" | "resolved") {
+    await supabase
+      .from("patient_problems")
+      .update({ status, resolved_at: status === "resolved" ? new Date().toISOString() : null })
+      .eq("id", id)
+    await load()
+  }
+
+  return { problems, error, add, setStatus }
+}
+
+export function ProblemListCard({ patient }: { patient: Patient }) {
+  const { problems, error: loadError, add, setStatus } = useProblems(patient.slug)
+  const [title, setTitle] = useState("")
+  const [onset, setOnset] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [showResolved, setShowResolved] = useState(false)
+  const active = problems.filter((p) => p.status === "active")
+  const resolved = problems.filter((p) => p.status === "resolved")
+
+  async function submit() {
+    setBusy(true)
+    setError("")
+    try {
+      await add(title, onset)
+      setTitle("")
+      setOnset("")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The problem could not be added.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggle(id: string, status: "active" | "resolved") {
+    setError("")
+    try {
+      await setStatus(id, status)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The problem could not be updated.")
+    }
+  }
+
+  const row = (p: Problem) => (
+    <li key={p.id} className={p.status === "resolved" ? "problem resolved" : "problem"}>
+      <span className="problem-no">#{p.number}</span>
+      <span className="problem-title">
+        <strong>{p.title}</strong>
+        {p.onset && <small>Since {p.onset}</small>}
+      </span>
+      <Button variant="ghost" onClick={() => void toggle(p.id, p.status === "active" ? "resolved" : "active")}>
+        {p.status === "active" ? "Resolve" : "Reopen"}
+      </Button>
+    </li>
+  )
+
+  return (
+    <Card>
+      <SectionTitle title="Problem list" action={`${active.length} active`} />
+      {(error || loadError) && <Notice tone="danger">{error || loadError}</Notice>}
+      {active.length === 0 ? (
+        <Notice tone="info">No active problems. Add one, then link each note and plan to it.</Notice>
+      ) : (
+        <ul className="problems">{active.map(row)}</ul>
+      )}
+      <div className="problem-add">
+        <label className="field">
+          <span>New problem</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Deep caries, tooth 46" />
+        </label>
+        <label className="field">
+          <span>Since</span>
+          <input value={onset} onChange={(e) => setOnset(e.target.value)} placeholder="e.g. Nov 2026" />
+        </label>
+        <Button disabled={busy || title.trim().length < 2} onClick={() => void submit()}>
+          Add
+        </Button>
+      </div>
+      {resolved.length > 0 && (
+        <>
+          <button type="button" className="text-link" onClick={() => setShowResolved((v) => !v)}>
+            {showResolved ? "Hide" : "Show"} {resolved.length} resolved
+          </button>
+          {showResolved && <ul className="problems">{resolved.map(row)}</ul>}
+        </>
+      )}
+    </Card>
+  )
+}
+
+/* ───────────── vitals ───────────── */
+
+type VitalsRow = VitalsInput & { id: string; at: string; by: string }
+
+const toRow = (row: any): VitalsRow => ({
+  id: row.id,
+  at: row.recorded_at,
+  by: row.recorded_by,
+  systolic: row.systolic ?? undefined,
+  diastolic: row.diastolic ?? undefined,
+  pulse: row.pulse ?? undefined,
+  temperatureC: row.temperature_c === null || row.temperature_c === undefined ? undefined : Number(row.temperature_c),
+  spo2: row.spo2 ?? undefined,
+  weightKg: row.weight_kg === null || row.weight_kg === undefined ? undefined : Number(row.weight_kg),
+})
+
+export function useVitals(slug?: string) {
+  const [rows, setRows] = useState<VitalsRow[]>([])
+  const load = useCallback(async () => {
+    if (!slug) return
+    try {
+      const { data } = await supabase.from("patient_vitals").select("*").eq("patient_slug", slug).order("recorded_at", { ascending: false }).limit(20)
+      setRows(Array.isArray(data) ? data.map(toRow) : [])
+    } catch {
+      setRows([])
+    }
+  }, [slug])
+  useEffect(() => {
+    setRows([])
+    void load()
+  }, [load])
+  return { rows, reload: load }
+}
+
+function Spark({ values, label }: { values: number[]; label: string }) {
+  if (values.length < 2) return null
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || 1
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${24 - ((v - min) / span) * 20}`).join(" ")
+  return (
+    <svg viewBox="0 0 100 28" className="spark" role="img" aria-label={`${label} trend, ${values.length} readings`} preserveAspectRatio="none">
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+export function VitalsCard({ patient }: { patient: Patient }) {
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
+  const canRecord = CLINICAL_WRITERS.includes(outlet?.role ?? "")
+  const { rows, reload } = useVitals(patient.slug)
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ systolic: "", diastolic: "", pulse: "", temp: "", spo2: "", weight: "" })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [saved, setSaved] = useState(false)
+
+  const input: VitalsInput = {
+    systolic: readNumber(f.systolic),
+    diastolic: readNumber(f.diastolic),
+    pulse: readNumber(f.pulse),
+    temperatureC: readNumber(f.temp),
+    spo2: readNumber(f.spo2),
+    weightKg: readNumber(f.weight),
+  }
+  const latest = rows[0]
+  const issues = open ? checkVitals(input, latest) : []
+  const touched = Object.values(f).some((v) => v.trim() !== "")
+  const errors = issues.filter((i) => i.level === "error")
+  const warnings = issues.filter((i) => i.level === "warning")
+
+  async function save() {
+    setBusy(true)
+    setError("")
+    try {
+      await supabase.from("patient_vitals").insert({
+        id: "vit-" + crypto.randomUUID(),
+        patient_slug: patient.slug,
+        systolic: input.systolic ?? null,
+        diastolic: input.diastolic ?? null,
+        pulse: input.pulse ?? null,
+        temperature_c: input.temperatureC ?? null,
+        spo2: input.spo2 ?? null,
+        weight_kg: input.weightKg ?? null,
+        recorded_by: outlet?.name ?? "",
+      })
+      setF({ systolic: "", diastolic: "", pulse: "", temp: "", spo2: "", weight: "" })
+      setOpen(false)
+      setSaved(true)
+      await reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Vitals could not be saved.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const set = (key: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSaved(false)
+    setF((c) => ({ ...c, [key]: e.target.value }))
+  }
+  const bp = latest?.systolic !== undefined && latest?.diastolic !== undefined ? bpCategory(latest.systolic, latest.diastolic) : null
+  const sys = rows.filter((r) => r.systolic !== undefined).map((r) => r.systolic as number).reverse()
+  const wt = rows.filter((r) => r.weightKg !== undefined).map((r) => r.weightKg as number).reverse()
+
+  return (
+    <Card>
+      <div className="section-head">
+        <h2>Vitals</h2>
+        {canRecord && !open && (
+          <Button variant="secondary" onClick={() => { setOpen(true); setSaved(false) }}>
+            Record vitals
+          </Button>
+        )}
+      </div>
+      {error && <Notice tone="danger">{error}</Notice>}
+      {saved && <Notice tone="success">Vitals recorded.</Notice>}
+      {open && (
+        <div className="note-form">
+          <div className="vitals-grid">
+            <label className="field"><span>Systolic</span><input inputMode="numeric" value={f.systolic} onChange={set("systolic")} placeholder="120" /></label>
+            <label className="field"><span>Diastolic</span><input inputMode="numeric" value={f.diastolic} onChange={set("diastolic")} placeholder="80" /></label>
+            <label className="field"><span>Pulse (bpm)</span><input inputMode="numeric" value={f.pulse} onChange={set("pulse")} placeholder="72" /></label>
+            <label className="field"><span>Temp (°C)</span><input inputMode="decimal" value={f.temp} onChange={set("temp")} placeholder="36.8" /></label>
+            <label className="field"><span>SpO₂ (%)</span><input inputMode="numeric" value={f.spo2} onChange={set("spo2")} placeholder="98" /></label>
+            <label className="field"><span>Weight (kg)</span><input inputMode="decimal" value={f.weight} onChange={set("weight")} placeholder="70" /></label>
+          </div>
+          {touched && errors.map((i) => <Notice key={i.message} tone="danger">{i.message}</Notice>)}
+          {touched && errors.length === 0 && warnings.map((i) => <Notice key={i.message} tone="warning">{i.message}</Notice>)}
+          <div className="form-actions">
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button disabled={busy || !touched || errors.length > 0} onClick={() => void save()}>
+              <Check size={16} /> {busy ? "Saving…" : "Save vitals"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {!latest ? (
+        <Notice tone="info">No vitals recorded yet. Take blood pressure before extractions and surgery.</Notice>
+      ) : (
+        <>
+          <p className="vitals-latest">
+            <strong>{vitalsSummary(latest)}</strong>
+            <small>
+              {new Date(latest.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+              {latest.by ? ` · ${latest.by}` : ""}
+            </small>
+          </p>
+          {bp && bp.tone !== "green" && <Badge tone={bp.tone}>{bp.label}</Badge>}
+          <div className="vitals-trends">
+            {sys.length > 1 && (<div><small>Systolic · last {sys.length}</small><Spark values={sys} label="Systolic pressure" /></div>)}
+            {wt.length > 1 && (<div><small>Weight · last {wt.length}</small><Spark values={wt} label="Weight" /></div>)}
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
 /* ───────────── SOAP notes ───────────── */
 
 export function SoapForm({
   allergyText,
+  vitalsText,
+  problems,
   saving,
   onSubmit,
 }: {
   allergyText: string
+  vitalsText: string
+  problems: Problem[]
   saving: boolean
-  onSubmit: (value: { title: string; tag: string; soap: Soap }) => Promise<boolean>
+  onSubmit: (value: { title: string; tag: string; soap: Soap; problemId: string }) => Promise<boolean>
 }) {
   const [title, setTitle] = useState("")
   const [tag, setTag] = useState<string>(NOTE_TYPES[0].tag)
+  const [problemId, setProblemId] = useState("")
   const [soap, setSoap] = useState<Soap>(EMPTY_SOAP)
   const set = (key: keyof Soap) => (value: string) => setSoap((s) => ({ ...s, [key]: value }))
   const ready = title.trim() && (soap.subjective.trim() || soap.objective.trim()) && soap.assessment.trim()
   const late = tag === "Late entry" || tag === "Addendum"
+  const active = problems.filter((p) => p.status === "active")
 
   return (
     <div className="note-form soap-form" style={{ marginBottom: 16 }}>
@@ -343,9 +642,16 @@ export function SoapForm({
           <span>Entry type</span>
           <span className="select-wrap">
             <select value={tag} onChange={(e) => setTag(e.target.value)}>
-              {NOTE_TYPES.map((t) => (
-                <option key={t.tag}>{t.tag}</option>
-              ))}
+              {NOTE_TYPES.map((t) => (<option key={t.tag}>{t.tag}</option>))}
+            </select>
+          </span>
+        </label>
+        <label className="field">
+          <span>Problem</span>
+          <span className="select-wrap">
+            <select value={problemId} onChange={(e) => setProblemId(e.target.value)}>
+              <option value="">Not linked to a problem</option>
+              {active.map((p) => (<option key={p.id} value={p.id}>#{p.number} {p.title}</option>))}
             </select>
           </span>
         </label>
@@ -360,42 +666,40 @@ export function SoapForm({
       {late && (
         <Notice tone="info">
           Entries are permanent. This will be saved as a {tag.toLowerCase()} with today’s date and time; it does not
-          change the original note.
+          change the original note. To fix a mistake, use “Correct this note” on the entry itself.
         </Notice>
       )}
       <label className="field soap-s">
-        <span>
-          <b>S</b> Subjective — why the patient came, symptoms, in their words
-        </span>
+        <span><b>S</b> Subjective — why the patient came, symptoms, in their words</span>
         <textarea value={soap.subjective} onChange={(e) => set("subjective")(e.target.value)} placeholder="Chief complaint, duration, what makes it better or worse." />
       </label>
       <label className="field soap-o">
-        <span>
-          <b>O</b> Objective — what you found and measured
-        </span>
+        <span><b>O</b> Objective — what you found and measured</span>
+        {vitalsText && (
+          <button type="button" className="text-link" onClick={() => set("objective")(soap.objective ? soap.objective : `Vitals: ${vitalsText}.`)}>
+            Insert latest vitals: {vitalsText}
+          </button>
+        )}
         <textarea value={soap.objective} onChange={(e) => set("objective")(e.target.value)} placeholder="Examination, vitals, X-ray and test findings." />
       </label>
       <label className="field soap-a">
-        <span>
-          <b>A</b> Assessment — your diagnosis or working diagnosis *
-        </span>
+        <span><b>A</b> Assessment — your diagnosis or working diagnosis *</span>
         <textarea value={soap.assessment} onChange={(e) => set("assessment")(e.target.value)} placeholder="e.g. Irreversible pulpitis, tooth 46." />
       </label>
       <label className="field soap-p">
-        <span>
-          <b>P</b> Plan — treatment and follow-up
-        </span>
+        <span><b>P</b> Plan — treatment and follow-up</span>
         <textarea value={soap.plan} onChange={(e) => set("plan")(e.target.value)} placeholder="Treatment, medication, advice, review date." />
       </label>
       <div className="form-actions">
         <Button
           disabled={!ready || saving}
           onClick={async () => {
-            const ok = await onSubmit({ title, tag, soap })
+            const ok = await onSubmit({ title, tag, soap, problemId })
             if (ok) {
               setTitle("")
               setSoap(EMPTY_SOAP)
               setTag(NOTE_TYPES[0].tag)
+              setProblemId("")
             }
           }}
         >
@@ -415,6 +719,10 @@ export type NoteView = {
   tag: string
   findings: string
   plan: string
+  amendsId?: string | null
+  amendmentReason?: string
+  problemId?: string | null
+  problemLabel?: string
 }
 
 const SOAP_LABELS: [keyof Soap, string, string][] = [
@@ -423,10 +731,36 @@ const SOAP_LABELS: [keyof Soap, string, string][] = [
   ["assessment", "A", "Assessment"],
 ]
 
-export function NoteEntry({ note }: { note: NoteView }) {
+export function NoteEntry({
+  note,
+  correctedBy,
+  amends,
+  onCorrect,
+}: {
+  note: NoteView
+  /** The later entry that replaces this one, if any */
+  correctedBy?: NoteView
+  /** The earlier entry this one replaces, if any */
+  amends?: NoteView
+  /** Present only for staff who may correct notes, and only on the latest version */
+  onCorrect?: (note: NoteView, reason: string, soap: Soap) => Promise<boolean>
+}) {
   const { sections, legacy } = decodeFindings(note.findings)
+  const [correcting, setCorrecting] = useState(false)
+  const [reason, setReason] = useState("")
+  const [draft, setDraft] = useState<Soap>(EMPTY_SOAP)
+  const [busy, setBusy] = useState(false)
+
+  function begin() {
+    const base = legacy !== null ? { ...EMPTY_SOAP, objective: legacy } : { ...EMPTY_SOAP, ...sections }
+    setDraft({ ...base, plan: note.plan && note.plan !== "No plan recorded." ? note.plan : "" })
+    setReason("")
+    setCorrecting(true)
+  }
+
+  const struck = !!correctedBy
   return (
-    <article className="note-entry">
+    <article className={struck ? "note-entry note-corrected" : "note-entry"}>
       <header className="note-head">
         <strong>
           {note.date}
@@ -434,32 +768,80 @@ export function NoteEntry({ note }: { note: NoteView }) {
         </strong>
         <small>Signed {note.clinician}</small>
         <Badge tone={toneForTag(note.tag)}>{note.tag}</Badge>
+        {struck && <Badge tone="amber">Corrected</Badge>}
+        {note.problemLabel && <Badge tone="blue">{note.problemLabel}</Badge>}
       </header>
       <h3 className="note-title">{note.title}</h3>
-      {legacy !== null ? (
-        <p className="body-copy">{legacy}</p>
-      ) : (
-        <dl className="soap-view">
-          {SOAP_LABELS.filter(([key]) => sections[key]).map(([key, letter, label]) => (
-            <div key={key}>
-              <dt>
-                <b>{letter}</b> {label}
-              </dt>
-              <dd>{sections[key]}</dd>
-            </div>
-          ))}
-        </dl>
+      {struck && correctedBy && (
+        <p className="note-correction-flag">
+          Corrected {correctedBy.date}
+          {correctedBy.time ? ` at ${correctedBy.time}` : ""} by {correctedBy.clinician}. Reason: {correctedBy.amendmentReason}. The original is kept below for the record.
+        </p>
       )}
-      {note.plan && note.plan !== "No plan recorded." && (
-        <dl className="soap-view">
-          <div>
-            <dt>
-              <b>P</b> Plan
-            </dt>
-            <dd>{note.plan}</dd>
+      {amends && (
+        <p className="note-correction-flag">
+          Corrects the entry of {amends.date}
+          {amends.time ? ` at ${amends.time}` : ""}. Reason: {note.amendmentReason}
+        </p>
+      )}
+      <div className={struck ? "note-original" : undefined}>
+        {legacy !== null ? (
+          <p className="body-copy">{legacy}</p>
+        ) : (
+          <dl className="soap-view">
+            {SOAP_LABELS.filter(([key]) => sections[key]).map(([key, letter, label]) => (
+              <div key={key}>
+                <dt><b>{letter}</b> {label}</dt>
+                <dd>{sections[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {note.plan && note.plan !== "No plan recorded." && (
+          <dl className="soap-view">
+            <div>
+              <dt><b>P</b> Plan</dt>
+              <dd>{note.plan}</dd>
+            </div>
+          </dl>
+        )}
+      </div>
+      {onCorrect && !correcting && (
+        <Button variant="ghost" onClick={begin}>Correct this note</Button>
+      )}
+      {correcting && onCorrect && (
+        <div className="note-form" style={{ marginTop: 12 }}>
+          <Notice tone="info">
+            Your correction is saved as a new entry under your name. This note stays on the record, marked as corrected.
+          </Notice>
+          <label className="field">
+            <span>Reason for the correction *</span>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong tooth recorded — should be 36, not 46" />
+          </label>
+          {(["subjective", "objective", "assessment", "plan"] as const).map((key) => (
+            <label className="field" key={key}>
+              <span style={{ textTransform: "capitalize" }}>{key}</span>
+              <textarea value={draft[key]} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} />
+            </label>
+          ))}
+          <div className="form-actions">
+            <Button variant="ghost" onClick={() => setCorrecting(false)}>Cancel</Button>
+            <Button
+              disabled={busy || reason.trim().length < 3 || !draft.assessment.trim()}
+              onClick={async () => {
+                setBusy(true)
+                const ok = await onCorrect(note, reason.trim(), draft)
+                setBusy(false)
+                if (ok) setCorrecting(false)
+              }}
+            >
+              <Check size={16} /> {busy ? "Saving…" : "Sign correction"}
+            </Button>
           </div>
-        </dl>
+        </div>
       )}
     </article>
   )
 }
+
+export { CORRECTION_TAG }
