@@ -179,3 +179,24 @@ Migration 20261207120000 (applied to the live project, file in supabase/migratio
   one-click common orders. Only serious alerts need an override; the rest are
   shown quietly to limit alert fatigue. Overrides are written on the prescription.
 - Tests: 90 total (+25).
+
+
+Clinical informatics pass 3 (remaining lecture items)
+=====================================================
+Migrations 20261207130000, 20261207131000, 20261207132000 (applied live).
+
+- Coded diagnoses: searchable ICD-10 dental list (K00-K14, S02.5), FDI tooth
+  picker, status tracking, optional add-to-problem-list. Replaces the 3-item
+  hard-coded diagnosis form.
+- Referrals to specialists with urgency, summary from the record, and a closed
+  outcome. Radiograph and lab requests with a recorded report; INR reminder for
+  patients on blood thinners. Linked to the existing image library.
+- Patient snapshot at the top of the overview; blood pressure, pulse and weight
+  trend charts; diagnoses, referrals and tests on the timeline.
+- Drug reference panel on prescriptions. Prescriptions can no longer be deleted
+  (database enforced): cancel with a reason, the original stays on the record.
+- Record-view logging into the existing audit log (once per person per patient
+  per 10 minutes). Co-signing by a dentist or admin on notes written by others.
+- Unsafe-abbreviation warnings (U, IU, QD, trailing zero, missing leading zero)
+  and an approved-abbreviation list in the note form.
+- security_invariants.sql extended for the new tables and rules.

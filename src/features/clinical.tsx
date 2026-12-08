@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useOutletContext } from "react-router"
 import { AlertTriangle, CalendarDays, Check, CircleDollarSign, ClipboardList, FileText } from "lucide-react"
 import { Badge, Button, Card, Notice } from "../components/ui"
+import { TrendChart } from "../components/trend"
 import { supabase } from "../lib/supabase"
 import { forPatient, useAppointments } from "../app/appointments"
 import { useBilling } from "../app/billing"
 import { saveMedicalData, type Patient } from "../app/patients"
 import {
+  APPROVED_ABBREVIATIONS,
   CORRECTION_TAG,
   EMPTY_SOAP,
+  checkAbbreviations,
   NOTE_TYPES,
   bpCategory,
   checkVitals,
@@ -209,6 +212,9 @@ const KIND_ICON = {
   note: ClipboardList,
   prescription: FileText,
   invoice: CircleDollarSign,
+  diagnosis: ClipboardList,
+  referral: FileText,
+  investigation: FileText,
 } as const
 
 /** Everything that has happened to a patient, newest first, in one place. */
@@ -227,10 +233,36 @@ export function PatientTimeline({ patient }: { patient: Patient }) {
     const load = async () => {
       const events: TimelineEvent[] = []
       // A table the role may not read simply contributes nothing.
-      const [notes, rx] = await Promise.all([
-        Promise.resolve(supabase.from("clinical_notes").select("*").eq("patient_slug", patient.slug)).catch(() => ({ data: [] })),
-        Promise.resolve(supabase.from("prescriptions").select("*").eq("patient_slug", patient.slug)).catch(() => ({ data: [] })),
+      const fetchRows = (table: string) =>
+        Promise.resolve(supabase.from(table).select("*").eq("patient_slug", patient.slug)).catch(() => ({ data: [] }))
+      const [notes, rx, dx, refs, inv] = await Promise.all([
+        fetchRows("clinical_notes"),
+        fetchRows("prescriptions"),
+        fetchRows("patient_diagnoses"),
+        fetchRows("referrals"),
+        fetchRows("patient_investigations"),
       ])
+      const list = (res: any): any[] => (Array.isArray(res?.data) ? res.data : [])
+      for (const row of list(dx)) {
+        events.push({
+          id: `d-${row.id}`, kind: "diagnosis", at: row.created_at ?? row.identified_on,
+          title: `${row.icd_code} ${row.label}${row.tooth ? ` · ${row.tooth}` : ""}`,
+          detail: `Diagnosis · ${row.clinician}`,
+        })
+      }
+      for (const row of list(refs)) {
+        events.push({
+          id: `r-${row.id}`, kind: "referral", at: row.created_at,
+          title: `Referral: ${row.specialty}`, detail: `${row.status}${row.urgency !== "routine" ? ` · ${row.urgency}` : ""}`,
+        })
+      }
+      for (const row of list(inv)) {
+        events.push({
+          id: `t-${row.id}`, kind: "investigation", at: row.resulted_at ?? row.created_at,
+          title: `${row.name}${row.site ? ` · ${row.site}` : ""}`, detail: `${row.status}${row.result ? " · reported" : ""}`,
+          to: row.kind === "radiograph" ? `/patients/${patient.slug}/imaging` : undefined,
+        })
+      }
       for (const row of Array.isArray((notes as any).data) ? (notes as any).data : []) {
         events.push({
           id: `n-${row.id}`,
@@ -482,19 +514,6 @@ export function useVitals(slug?: string) {
   return { rows, reload: load }
 }
 
-function Spark({ values, label }: { values: number[]; label: string }) {
-  if (values.length < 2) return null
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const span = max - min || 1
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${24 - ((v - min) / span) * 20}`).join(" ")
-  return (
-    <svg viewBox="0 0 100 28" className="spark" role="img" aria-label={`${label} trend, ${values.length} readings`} preserveAspectRatio="none">
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
-}
-
 export function VitalsCard({ patient }: { patient: Patient }) {
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   const canRecord = CLINICAL_WRITERS.includes(outlet?.role ?? "")
@@ -550,8 +569,11 @@ export function VitalsCard({ patient }: { patient: Patient }) {
     setF((c) => ({ ...c, [key]: e.target.value }))
   }
   const bp = latest?.systolic !== undefined && latest?.diastolic !== undefined ? bpCategory(latest.systolic, latest.diastolic) : null
-  const sys = rows.filter((r) => r.systolic !== undefined).map((r) => r.systolic as number).reverse()
-  const wt = rows.filter((r) => r.weightKg !== undefined).map((r) => r.weightKg as number).reverse()
+  const chrono = [...rows].reverse()
+  const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+  const bpRows = chrono.filter((r) => r.systolic !== undefined && r.diastolic !== undefined)
+  const pulseRows = chrono.filter((r) => r.pulse !== undefined)
+  const weightRows = chrono.filter((r) => r.weightKg !== undefined)
 
   return (
     <Card>
@@ -598,8 +620,18 @@ export function VitalsCard({ patient }: { patient: Patient }) {
           </p>
           {bp && bp.tone !== "green" && <Badge tone={bp.tone}>{bp.label}</Badge>}
           <div className="vitals-trends">
-            {sys.length > 1 && (<div><small>Systolic · last {sys.length}</small><Spark values={sys} label="Systolic pressure" /></div>)}
-            {wt.length > 1 && (<div><small>Weight · last {wt.length}</small><Spark values={wt} label="Weight" /></div>)}
+            <TrendChart
+              title="Blood pressure"
+              unit=""
+              dates={bpRows.map((r) => dateLabel(r.at))}
+              series={[
+                { label: "Systolic", values: bpRows.map((r) => r.systolic as number), color: "var(--blue)" },
+                { label: "Diastolic", values: bpRows.map((r) => r.diastolic as number), color: "var(--amber-ink)" },
+              ]}
+              band={{ low: 60, high: 120 }}
+            />
+            <TrendChart title="Pulse" unit=" bpm" dates={pulseRows.map((r) => dateLabel(r.at))} series={[{ label: "Pulse", values: pulseRows.map((r) => r.pulse as number), color: "var(--green-ink)" }]} band={{ low: 60, high: 100 }} />
+            <TrendChart title="Weight" unit=" kg" dates={weightRows.map((r) => dateLabel(r.at))} series={[{ label: "Weight", values: weightRows.map((r) => r.weightKg as number), color: "var(--blue)" }]} />
           </div>
         </>
       )}
@@ -630,6 +662,7 @@ export function SoapForm({
   const ready = title.trim() && (soap.subjective.trim() || soap.objective.trim()) && soap.assessment.trim()
   const late = tag === "Late entry" || tag === "Addendum"
   const active = problems.filter((p) => p.status === "active")
+  const abbreviationIssues = checkAbbreviations(`${soap.subjective}\n${soap.objective}\n${soap.assessment}\n${soap.plan}`)
 
   return (
     <div className="note-form soap-form" style={{ marginBottom: 16 }}>
@@ -690,6 +723,18 @@ export function SoapForm({
         <span><b>P</b> Plan — treatment and follow-up</span>
         <textarea value={soap.plan} onChange={(e) => set("plan")(e.target.value)} placeholder="Treatment, medication, advice, review date." />
       </label>
+      {abbreviationIssues.length > 0 && (
+        <Notice tone="warning">
+          <strong>Unsafe abbreviation</strong>
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            {abbreviationIssues.map((i) => (<li key={i.term}><b>{i.term}:</b> {i.advice}</li>))}
+          </ul>
+        </Notice>
+      )}
+      <details className="abbr-list">
+        <summary>Approved abbreviations</summary>
+        <p>{APPROVED_ABBREVIATIONS.map(([a, b]) => `${a} = ${b}`).join(" · ")}</p>
+      </details>
       <div className="form-actions">
         <Button
           disabled={!ready || saving}
@@ -723,6 +768,8 @@ export type NoteView = {
   amendmentReason?: string
   problemId?: string | null
   problemLabel?: string
+  cosignedBy?: string
+  cosignedAt?: string
 }
 
 const SOAP_LABELS: [keyof Soap, string, string][] = [
@@ -736,6 +783,7 @@ export function NoteEntry({
   correctedBy,
   amends,
   onCorrect,
+  onCosign,
 }: {
   note: NoteView
   /** The later entry that replaces this one, if any */
@@ -744,6 +792,8 @@ export function NoteEntry({
   amends?: NoteView
   /** Present only for staff who may correct notes, and only on the latest version */
   onCorrect?: (note: NoteView, reason: string, soap: Soap) => Promise<boolean>
+  /** Present only for dentists and admins, on notes written by someone else that are not yet co-signed */
+  onCosign?: (note: NoteView) => Promise<boolean>
 }) {
   const { sections, legacy } = decodeFindings(note.findings)
   const [correcting, setCorrecting] = useState(false)
@@ -806,9 +856,20 @@ export function NoteEntry({
           </dl>
         )}
       </div>
-      {onCorrect && !correcting && (
-        <Button variant="ghost" onClick={begin}>Correct this note</Button>
+      {note.cosignedBy && (
+        <p className="note-cosign">
+          Co-signed by {note.cosignedBy}
+          {note.cosignedAt ? `, ${new Date(note.cosignedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}` : ""}
+        </p>
       )}
+      <div className="form-actions" style={{ justifyContent: "flex-start" }}>
+        {onCosign && !correctedBy && (
+          <Button variant="secondary" onClick={() => void onCosign(note)}>Co-sign this note</Button>
+        )}
+        {onCorrect && !correcting && (
+          <Button variant="ghost" onClick={begin}>Correct this note</Button>
+        )}
+      </div>
       {correcting && onCorrect && (
         <div className="note-form" style={{ marginTop: 12 }}>
           <Notice tone="info">

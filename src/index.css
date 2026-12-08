@@ -1656,3 +1656,53 @@ a.table-row > span { min-width: 0 }
 .rx-orders button:hover { background: var(--raise) }
 .rx-orders button.risky { border-color: var(--red-line); color: var(--red-ink) }
 @media (max-width: 640px) { .problem-add { grid-template-columns: 1fr } .vitals-grid { grid-template-columns: repeat(2, 1fr) } }
+
+/* Trend charts and snapshot */
+.vitals-trends { display: grid; gap: 14px; margin-top: 12px }
+.trend { margin: 0; color: var(--ink-2) }
+.trend figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 4px; font-size: 12px }
+.trend figcaption strong { color: var(--ink) }
+.trend figcaption span { display: flex; gap: 10px }
+.trend figcaption i { font-style: normal; font-variant-numeric: tabular-nums }
+.trend svg { display: block; width: 100%; height: auto; max-height: 150px }
+
+/* Records: snapshot, diagnoses, referrals, requests, ICD picker */
+.snapshot { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px }
+.snap { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--surface) }
+.snap small { font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted) }
+.snap span, .snap b { font-size: 13px; line-height: 1.45; color: var(--ink) }
+.snap.risk { border-color: var(--red-line); background: var(--red-bg) }
+.snap.risk b { color: var(--red-ink) }
+.dx-list, .req-list { list-style: none; margin: 0; padding: 0 }
+.dx-list li { display: flex; align-items: center; gap: 10px; padding: 9px 2px }
+.dx-list li + li, .req-list li + li { border-top: 1px solid var(--border-soft) }
+.dx-text { display: flex; flex-direction: column; flex: 1; min-width: 0 }
+.dx-text strong { font-size: 13px; color: var(--ink) }
+.dx-text small, .req-head small { font-size: 11.5px; color: var(--muted) }
+.dx-status { flex: none; width: 150px }
+.req-list li { padding: 11px 2px; display: grid; gap: 4px }
+.req-list p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2) }
+.req-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.req-head strong { font-size: 13.5px; color: var(--ink) }
+.req-head small { margin-left: auto }
+.req-result { padding: 8px 10px; border-radius: var(--r-md); background: var(--raise) }
+.req-actions { display: flex; gap: 6px; flex-wrap: wrap }
+.icd-picker { position: relative }
+.icd-list { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 260px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.12) }
+.icd-list button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer }
+.icd-list button:hover, .icd-list button:focus-visible { background: var(--raise) }
+.icd-list b { margin-right: 6px; color: var(--blue-ink); font-variant-numeric: tabular-nums }
+.icd-empty { padding: 8px 10px; font-size: 12.5px; color: var(--muted) }
+.icd-chosen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.rx-ref { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border-soft); border-radius: var(--r-md); background: var(--surface); font-size: 12.5px; line-height: 1.55 }
+.rx-ref h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink) }
+.rx-ref dt { font-weight: 650; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: .02em; margin-top: 6px }
+.rx-ref dd { margin: 0; color: var(--ink-2) }
+.rx-ref small { display: block; margin-top: 8px; color: var(--muted) }
+@media (max-width: 640px) { .snapshot { grid-template-columns: 1fr } .dx-status { width: 120px } }
+.timeline-dot.diagnosis { background: var(--red-bg); color: var(--red-ink) }
+.timeline-dot.referral, .timeline-dot.investigation { background: var(--tint-blue); color: var(--blue-ink) }
+.note-cosign { margin: 8px 0 0; font-size: 12px; color: var(--green-ink) }
+.abbr-list { margin: 0 0 12px; font-size: 12px; color: var(--muted) }
+.abbr-list summary { cursor: pointer }
+.abbr-list p { margin: 6px 0 0; line-height: 1.7 }

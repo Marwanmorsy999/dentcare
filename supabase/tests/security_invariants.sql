@@ -19,7 +19,13 @@ declare
     'practice_settings',
     'admin_settings',
     'audit_events',
-    'patient_images'
+    'patient_images',
+    'patient_problems',
+    'patient_vitals',
+    'patient_diagnoses',
+    'referrals',
+    'patient_investigations',
+    'note_cosignatures'
   ];
 begin
   foreach t in array required_tables loop
@@ -88,6 +94,14 @@ begin
     having count(*) > 1
   ) then
     raise exception 'A table has overlapping permissive authenticated SELECT policies';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.prescriptions', 'DELETE') then
+    raise exception 'Prescriptions can be deleted; they must be cancelled with a reason instead';
+  end if;
+
+  if has_function_privilege('anon', 'public.log_record_access(text,text)', 'EXECUTE') then
+    raise exception 'Record-access logging is callable without signing in';
   end if;
 
   if has_table_privilege('authenticated', 'public.clinical_notes', 'UPDATE')

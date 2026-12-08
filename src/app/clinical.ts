@@ -172,7 +172,7 @@ export function allergyConflicts(medication: string, allergies: Allergy[]): Alle
 
 /* -------------------------------------------------------------- timeline */
 
-export type TimelineKind = "appointment" | "note" | "prescription" | "invoice"
+export type TimelineKind = "appointment" | "note" | "prescription" | "invoice" | "diagnosis" | "referral" | "investigation"
 
 export type TimelineEvent = {
   id: string
@@ -407,7 +407,7 @@ export function doseAlerts(medication: string, dosage: string, frequency: string
 }
 
 const NSAIDS = ["ibuprofen", "brufen", "diclofenac", "voltaren", "cataflam", "naproxen", "aspirin", "ketorolac", "ketoprofen", "mefenamic", "celecoxib", "etoricoxib", "meloxicam", "piroxicam"]
-const ANTICOAGULANTS = ["warfarin", "acenocoumarol", "sintrom", "rivaroxaban", "xarelto", "apixaban", "eliquis", "dabigatran", "heparin", "enoxaparin", "clexane"]
+export const ANTICOAGULANTS = ["warfarin", "acenocoumarol", "sintrom", "rivaroxaban", "xarelto", "apixaban", "eliquis", "dabigatran", "heparin", "enoxaparin", "clexane"]
 const ANTIPLATELETS = ["aspirin", "clopidogrel", "plavix"]
 const MACROLIDES = ["erythromycin", "azithromycin", "clarithromycin", "zithromax"]
 const ACE_ARB = ["lisinopril", "enalapril", "ramipril", "captopril", "perindopril", "losartan", "valsartan", "candesartan", "telmisartan", "irbesartan"]
@@ -466,4 +466,43 @@ export const COMMON_ORDERS: CommonOrder[] = [
   { label: "Metronidazole 400 mg", medication: "Metronidazole", dosage: "400 mg", frequency: "Three times daily", duration: "5 days", notes: "Avoid alcohol during the course and for 48 hours after." },
   { label: "Clindamycin 300 mg", medication: "Clindamycin", dosage: "300 mg", frequency: "Four times daily", duration: "5 days", notes: "For penicillin-allergic patients. Report severe diarrhoea." },
   { label: "Chlorhexidine 0.2% rinse", medication: "Chlorhexidine 0.2% mouthwash", dosage: "10 ml", frequency: "Twice daily", duration: "7 days", notes: "Rinse for 1 minute, then spit out. Do not swallow." },
+]
+
+/** True when the patient's recorded medicines include a blood thinner that affects clotting. */
+export function takesAnticoagulant(medicines: string): string | null {
+  const text = norm(medicines)
+  return ANTICOAGULANTS.find((a) => text.includes(a)) ?? null
+}
+
+/* ------------------------------------------------------------ abbreviations */
+
+/** Lecture 3: use only approved abbreviations. These are the ones that cause harm
+ *  when misread, so they are flagged (not blocked) while a note is written. */
+export type AbbreviationIssue = { term: string; advice: string }
+
+const DO_NOT_USE: { pattern: RegExp; term: string; advice: string }[] = [
+  { pattern: /\b\d+\s*U\b(?!\.?[a-z])/, term: "U", advice: "Write “units” in full. “U” is misread as 0 or 4." },
+  { pattern: /\bIU\b/, term: "IU", advice: "Write “international units”. “IU” is misread as IV or 10." },
+  { pattern: /\bQ\.?D\.?\b/, term: "QD", advice: "Write “daily”. “QD” is misread as QID." },
+  { pattern: /\bQ\.?O\.?D\.?\b/, term: "QOD", advice: "Write “every other day”." },
+  { pattern: /\bMS(O4)?\b/, term: "MS / MSO4", advice: "Write “morphine sulfate” or “magnesium sulfate”. They are confused." },
+  { pattern: /\bMgSO4\b/i, term: "MgSO4", advice: "Write “magnesium sulfate”." },
+  { pattern: /\b\d+\.0\s*(mg|g|ml|mcg)\b/i, term: "trailing zero", advice: "Don’t write 5.0 mg. It can be read as 50 mg. Write 5 mg." },
+  { pattern: /(^|[^\d])\.\d+\s*(mg|g|ml|mcg)\b/i, term: "missing leading zero", advice: "Write 0.5 mg, not .5 mg. A missed decimal point makes a 10-fold error." },
+]
+
+export function checkAbbreviations(text: string): AbbreviationIssue[] {
+  const found: AbbreviationIssue[] = []
+  for (const rule of DO_NOT_USE) {
+    if (rule.pattern.test(text)) found.push({ term: rule.term, advice: rule.advice })
+  }
+  return found
+}
+
+export const APPROVED_ABBREVIATIONS: [string, string][] = [
+  ["BP", "blood pressure"], ["Hx", "history"], ["Dx", "diagnosis"], ["Tx", "treatment"], ["Rx", "prescription"],
+  ["LA", "local anaesthetic"], ["GA", "general anaesthetic"], ["RCT", "root canal treatment"], ["PA", "periapical radiograph"],
+  ["BWX", "bitewing radiograph"], ["OPG", "panoramic radiograph"], ["CBCT", "cone-beam CT"], ["BPE", "basic periodontal examination"],
+  ["OHI", "oral hygiene instruction"], ["FDI", "FDI tooth numbering"], ["TMJ", "temporomandibular joint"], ["NAD", "no abnormality detected"],
+  ["MOD", "mesio-occluso-distal"], ["DO", "disto-occlusal"], ["MO", "mesio-occlusal"], ["O", "occlusal"], ["B", "buccal"], ["L", "lingual"],
 ]

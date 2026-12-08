@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   CORRECTION_TAG,
+  checkAbbreviations,
+  takesAnticoagulant,
   allergyConflicts,
   bpCategory,
   checkVitals,
@@ -279,5 +281,31 @@ describe("duplicate prescriptions", () => {
   it("ignores older prescriptions and other drugs", () => {
     expect(duplicateAlerts("Amoxicillin", [{ medication: "Amoxicillin", date: "01 Oct 2026" }], now)).toEqual([])
     expect(duplicateAlerts("Amoxicillin", [{ medication: "Ibuprofen", date: "05 Dec 2026" }], now)).toEqual([])
+  })
+})
+
+describe("abbreviation check", () => {
+  const terms = (t: string) => checkAbbreviations(t).map((i) => i.term)
+  it("flags dangerous abbreviations", () => {
+    expect(terms("Insulin 10 U daily")).toContain("U")
+    expect(terms("Take QD")).toContain("QD")
+    expect(terms("MS 5 mg")).toContain("MS / MSO4")
+  })
+  it("flags a trailing zero and a missing leading zero", () => {
+    expect(terms("Give 5.0 mg")).toContain("trailing zero")
+    expect(terms("Give .5 mg")).toContain("missing leading zero")
+  })
+  it("leaves clean text and normal decimals alone", () => {
+    expect(terms("Amoxicillin 500 mg three times daily, 0.5 ml LA, RCT 46")).toEqual([])
+    expect(terms("Units of care: 10 units")).toEqual([])
+    expect(terms("Take 2.5 mg")).toEqual([])
+  })
+})
+
+describe("anticoagulant detection", () => {
+  it("finds a blood thinner in the medicines text", () => {
+    expect(takesAnticoagulant("Warfarin 5 mg nocte")).toBe("warfarin")
+    expect(takesAnticoagulant("Metformin")).toBeNull()
+    expect(takesAnticoagulant("")).toBeNull()
   })
 })

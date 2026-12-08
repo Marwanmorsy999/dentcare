@@ -102,6 +102,9 @@ import {
 import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./features/billing"
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
+import { drugInfo } from "./app/reference"
+import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
+import { type IcdEntry } from "./app/icd"
 import { COMMON_ORDERS, CORRECTION_TAG, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
 import { balanceOf, isOverdue, useBilling, useBillingSync } from "./app/billing"
 
@@ -191,6 +194,11 @@ function PatientHeader({
 }) {
   const apptList = useAppointments()
   const nextAppt = nextAppointmentLabel(apptList, patient)
+  useEffect(() => {
+    if (portal) return
+    // Who opened which record is written by the database; failures must never block care.
+    Promise.resolve(supabase.rpc("log_record_access", { p_slug: patient.slug, p_area: active })).catch(() => undefined)
+  }, [patient.slug, portal])
   const tabs: readonly (readonly [string, string])[] = portal
     ? [
         ["Overview", "/my/profile"],
@@ -907,6 +915,8 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
   const patient = portal ? portalPatient : routePatient
   const practice = usePractice()
   const outlet = useOutletContext<{ role?: string }>()
+  const clinicalStaff = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const records = usePatientRecords(clinicalStaff ? patient?.slug : undefined)
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
   const [savingPatient, setSavingPatient] = useState(false)
@@ -1068,9 +1078,13 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
               <Info label="Taken by" value={patient.registeredBy} />
             </div>
           </Card>
+          {clinicalStaff && <SnapshotCard patient={patient} records={records} />}
           <MedicalRecordCard patient={patient} portal={portal} onSaved={() => setTick((t) => t + 1)} />
-          {!portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "") && <ProblemListCard patient={patient} />}
-          {!portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "") && <VitalsCard patient={patient} />}
+          {clinicalStaff && <ProblemListCard patient={patient} />}
+          {clinicalStaff && <DiagnosesCard patient={patient} records={records} />}
+          {clinicalStaff && <VitalsCard patient={patient} />}
+          {clinicalStaff && <ReferralsCard patient={patient} records={records} />}
+          {clinicalStaff && <InvestigationsCard patient={patient} records={records} />}
           {!portal && <PatientTimeline patient={patient} />}
         </div>
         <div className="stack">
@@ -1284,6 +1298,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   const canWrite = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
   const [notes, setNotes] = useState<NoteView[]>([])
+  const canCosign = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const { problems } = useProblems(canWrite || portal ? slug : undefined)
   const { rows: vitalRows } = useVitals(canWrite ? slug : undefined)
   const [noteSaved, setNoteSaved] = useState(false)
@@ -1294,11 +1309,17 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     if (!slug) return
     let cancelled = false
     setNotes([])
-    supabase.from("clinical_notes").select("*").eq("patient_slug", slug)
-      .order("created_at", { ascending: false })
-      .then(({ data }: { data: any }) => {
+    Promise.all([
+      supabase.from("clinical_notes").select("*").eq("patient_slug", slug).order("created_at", { ascending: false }),
+      Promise.resolve(supabase.from("note_cosignatures").select("*").eq("patient_slug", slug)).catch(() => ({ data: [] })),
+    ])
+      .then(([noteRes, signRes]: [any, any]) => {
+        const data = noteRes?.data
         if (cancelled || !Array.isArray(data)) return
+        const signs = new Map<string, any>((Array.isArray(signRes?.data) ? signRes.data : []).map((x: any) => [x.note_id, x]))
         setNotes(data.map((row: any) => ({
+          cosignedBy: signs.get(row.id)?.cosigned_by,
+          cosignedAt: signs.get(row.id)?.created_at,
           key: row.id,
           date: row.date,
           time: entryTime(row.created_at),
@@ -1383,6 +1404,19 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     })
   }
 
+  async function cosignNote(note: NoteView) {
+    if (!patient) return false
+    setNoteError("")
+    try {
+      await supabase.from("note_cosignatures").insert({ note_id: note.key, patient_slug: patient.slug, cosigned_by: outlet?.name ?? "" })
+      setNotes((current) => current.map((n) => n.key === note.key ? { ...n, cosignedBy: outlet?.name ?? "", cosignedAt: new Date().toISOString() } : n))
+      return true
+    } catch (error) {
+      setNoteError(error instanceof Error ? error.message : "The note could not be co-signed.")
+      return false
+    }
+  }
+
   const corrections = correctionMap(notes)
   const byKey = new Map(notes.map((n) => [n.key, n]))
   const problemLabel = (n: NoteView) => {
@@ -1430,6 +1464,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                   correctedBy={corrections.get(note.key)}
                   amends={note.amendsId ? byKey.get(note.amendsId) : undefined}
                   onCorrect={canWrite && !corrections.has(note.key) ? correctNote : undefined}
+                  onCosign={canCosign && !note.cosignedBy && note.clinician !== outlet?.name ? cosignNote : undefined}
                 />
               ))}
             </div>
@@ -1468,12 +1503,13 @@ export function RecordDiagnosis() {
   const navigate = useNavigate()
   const routePatient = usePatientContext()
   const outlet = useOutletContext<{ role?: string; name?: string }>()
-  const [diagnosis, setDiagnosis] = useState("Dental caries")
-  const [tooth, setTooth] = useState("16")
-  const [status, setStatus] = useState("Active")
+  const [entry, setEntry] = useState<IcdEntry | null>(null)
+  const [tooth, setTooth] = useState("")
+  const [status, setStatus] = useState("active")
   const [date, setDate] = useState(todayISO())
   const [findings, setFindings] = useState("")
   const [rationale, setRationale] = useState("")
+  const [addProblem, setAddProblem] = useState(true)
   const [identityConfirmed, setIdentityConfirmed] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -1485,23 +1521,40 @@ export function RecordDiagnosis() {
   async function saveDiagnosis() {
     setError("")
     setSaved(false)
+    if (!entry) { setError("Choose a diagnosis from the list."); return }
     if (!findings.trim()) { setError("Enter the clinical findings before saving."); return }
     if (!identityConfirmed) { setError("Confirm the patient's identity and allergy review before saving."); return }
     setSaving(true)
     try {
-      const note = {
-        id: "diagnosis-" + crypto.randomUUID(),
-        patient_slug: patient.slug,
-        date: date,
-        clinician: outlet?.name || patient.clinician,
-        title: diagnosis + " · tooth " + tooth,
-        tag: status,
-        tone: status === "Resolved" ? "green" : status === "Under review" ? "amber" : "blue",
-        findings: findings.trim(),
-        plan: rationale.trim() || "No additional rationale recorded.",
+      let problemId: string | null = null
+      if (addProblem && status !== "resolved") {
+        problemId = "prob-" + crypto.randomUUID()
+        await supabase.from("patient_problems").insert({
+          id: problemId,
+          patient_slug: patient.slug,
+          title: entry.label + (tooth ? " · " + tooth : ""),
+          onset_date: date,
+        })
       }
-      await supabase.from("clinical_notes").insert(note)
+      await supabase.from("patient_diagnoses").insert({
+        id: "dx-" + crypto.randomUUID(),
+        patient_slug: patient.slug,
+        icd_code: entry.code,
+        label: entry.label,
+        tooth: tooth || null,
+        status,
+        identified_on: date,
+        findings: findings.trim(),
+        rationale: rationale.trim() || null,
+        clinician: outlet?.name || patient.clinician,
+        problem_id: problemId,
+      })
       setSaved(true)
+      setEntry(null)
+      setFindings("")
+      setRationale("")
+      setTooth("")
+      setIdentityConfirmed(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Diagnosis could not be saved.")
     } finally {
@@ -1511,24 +1564,24 @@ export function RecordDiagnosis() {
 
   return (
     <>
-      <PageTitle title="Record diagnosis" subtitle={`Patients / ${patient.name} / Clinical notes / New diagnosis`} />
+      <PageTitle title="Record diagnosis" subtitle={`Patients / ${patient.name} / New diagnosis`} />
       <PatientHeader patient={patient} active="Clinical notes" />
       <div className="content-grid wide-left" key={patient.slug}>
         <Card>
           <SectionHead title="Clinical assessment" />
-          {saved && <Notice tone="success">Diagnosis saved to {patient.name}'s clinical record.</Notice>}
+          {saved && (
+            <Notice tone="success">
+              Diagnosis saved to {patient.name}'s record. <Link to={`/patients/${patient.slug}`}>Back to the patient</Link>
+            </Notice>
+          )}
           {error && <Notice tone="danger">{error}</Notice>}
-          <SelectField label="Diagnosis *" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)}>
-            <option>Dental caries</option>
-            <option>Localized gingivitis</option>
-            <option>Periapical periodontitis</option>
-          </SelectField>
+          <IcdPicker value={entry} onChange={setEntry} />
           <div className="form-grid">
-            <SelectField label="Tooth" value={tooth} onChange={(e) => setTooth(e.target.value)}>
-              <option>16</option><option>26</option><option>36</option><option>46</option><option>Full mouth</option>
-            </SelectField>
+            <SitePicker value={tooth} onChange={setTooth} />
             <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option>Active</option><option>Under review</option><option>Resolved</option>
+              <option value="active">Active</option>
+              <option value="under review">Under review</option>
+              <option value="resolved">Resolved</option>
             </SelectField>
           </div>
           <Field label="Date identified *" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -1541,12 +1594,16 @@ export function RecordDiagnosis() {
             <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Why this diagnosis and what it means for treatment." />
           </label>
           <label className="check">
+            <input type="checkbox" checked={addProblem} onChange={(e) => setAddProblem(e.target.checked)} />
+            Add this to the patient’s problem list so notes and plans can be linked to it.
+          </label>
+          <label className="check">
             <input type="checkbox" checked={identityConfirmed} onChange={(e) => setIdentityConfirmed(e.target.checked)} />
             I have confirmed the patient's identity and reviewed available allergy information.
           </label>
           <div className="form-actions">
-            <Button variant="ghost" onClick={() => navigate(-1)}>Cancel</Button>
-            <Button disabled={saving || !findings.trim() || !date || !identityConfirmed} onClick={saveDiagnosis}>
+            <Button variant="ghost" onClick={() => navigate(-1)}>Back</Button>
+            <Button disabled={saving || !entry || !findings.trim() || !date || !identityConfirmed} onClick={saveDiagnosis}>
               <Check size={16} /> {saving ? "Saving…" : "Record diagnosis"}
             </Button>
           </div>
@@ -1556,10 +1613,9 @@ export function RecordDiagnosis() {
           <Info label="Patient" value={patient.name + " · " + patient.id} />
           <Info label="Primary clinician" value={patient.clinician} />
           <Info label="Last recorded visit" value={patient.lastVisit} />
-          <h3>Medical history</h3>
-          <p className="body-copy">Review the patient's medical history in the clinical record before treatment. No unverified sample history is displayed here.</p>
+          {patient.alerts && <Info label="Clinical alerts" value={patient.alerts} />}
           <h3 className={patient.allergies.length ? "red-text" : undefined}>Allergy alert</h3>
-          <p>{patient.allergies.length ? patient.allergies.map((item) => item.agent + " · " + item.reaction).join("; ") : "No allergies are available in this view."}</p>
+          <p>{patient.allergies.length ? patient.allergies.map((item) => item.agent + " · " + item.reaction).join("; ") : "No allergies are recorded for this patient."}</p>
         </Card>
       </div>
     </>
@@ -2103,6 +2159,7 @@ export function Imaging({ portal = false }: { portal?: boolean }) {
 function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?: boolean }) {
   const outlet = useOutletContext<{ role?: string }>()
   const canUpload = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const clinicalStaff = canUpload
   const fileInput = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState(0)
   const [images, setImages] = useState<ImagingItem[]>([])
@@ -2251,6 +2308,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <Info label="Source" value={images[image] ? "Private storage" : "No file selected"} />
         </Card>
       </div>
+      {clinicalStaff && <InvestigationsPanel patient={patient} />}
     </>
   )
 }
@@ -3370,6 +3428,9 @@ type Prescription = {
   notes: string
   clinician: string
   date: string
+  cancelledAt?: string
+  cancelledBy?: string
+  cancelReason?: string
 }
 
 export function Prescriptions() {
@@ -3392,6 +3453,8 @@ export function Prescriptions() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [override, setOverride] = useState(false)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+  const [cancelReason, setCancelReason] = useState("")
   const chosen = patients.find((item) => item.slug === form.patientSlug)
   const conflicts = chosen ? allergyConflicts(form.medication, chosen.allergies) : []
   const buildAlerts = (patient: Patient | undefined): RxAlert[] => {
@@ -3400,7 +3463,7 @@ export function Prescriptions() {
       ...allergyConflicts(form.medication, patient.allergies).map((c): RxAlert => ({ level: "block", kind: "allergy", message: `${c.reason} (${c.allergy.reaction}).` })),
       ...interactionAlerts(form.medication, decodeHistory(patient.medicalHistory).medicines),
       ...doseAlerts(form.medication, form.dosage, form.frequency, patient.age > 0 ? patient.age : undefined),
-      ...duplicateAlerts(form.medication, items.filter((i) => i.patientSlug === patient.slug)),
+      ...duplicateAlerts(form.medication, items.filter((i) => i.patientSlug === patient.slug && !i.cancelledAt)),
     ]
   }
   const rxAlerts = buildAlerts(chosen)
@@ -3426,6 +3489,9 @@ export function Prescriptions() {
           notes: row.notes ?? "",
           clinician: row.clinician ?? "",
           date: row.date ?? "",
+          cancelledAt: row.cancelled_at ?? undefined,
+          cancelledBy: row.cancelled_by ?? undefined,
+          cancelReason: row.cancel_reason ?? undefined,
         })))
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Prescriptions could not be loaded.")
@@ -3493,13 +3559,16 @@ export function Prescriptions() {
     }
   }
 
-  async function remove(id: string) {
+  async function cancelRx(id: string) {
     setError("")
+    const at = new Date().toISOString()
     try {
-      await supabase.from("prescriptions").delete().eq("id", id)
-      setItems((current) => current.filter((item) => item.id !== id))
+      await supabase.from("prescriptions").update({ cancelled_at: at, cancelled_by: outlet?.name ?? "", cancel_reason: cancelReason.trim() }).eq("id", id)
+      setItems((current) => current.map((item) => item.id === id ? { ...item, cancelledAt: at, cancelledBy: outlet?.name ?? "", cancelReason: cancelReason.trim() } : item))
+      setCancelling(null)
+      setCancelReason("")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Prescription could not be removed.")
+      setError(err instanceof Error ? err.message : "Prescription could not be cancelled.")
     }
   }
 
@@ -3562,6 +3631,20 @@ export function Prescriptions() {
             </SelectField>
           </div>
           <label className="field"><span>Notes</span><textarea value={form.notes} onChange={(e) => setField("notes", e.target.value)} placeholder="Special instructions." /></label>
+          {drugInfo(form.medication) && (() => {
+            const info = drugInfo(form.medication)!
+            return (
+              <aside className="rx-ref" aria-label={`Reference: ${info.title}`}>
+                <h4>{info.title} <small style={{ display: "inline", fontWeight: 400 }}>· {info.group}</small></h4>
+                <dl>
+                  <dt>Usual use</dt><dd>{info.usual}</dd>
+                  <dt>Avoid if</dt><dd>{info.avoid}</dd>
+                  <dt>Cautions</dt><dd>{info.cautions}</dd>
+                </dl>
+                <small>Quick reference only. Confirm against your formulary or the BNF.</small>
+              </aside>
+            )
+          })()}
           {blocking.length > 0 && (
             <div className="rx-conflict">
               <Notice tone="danger">
@@ -3597,18 +3680,35 @@ export function Prescriptions() {
           items.length === 0 ? <Notice tone="info">No prescriptions have been issued.</Notice> : (
             <div className="audit-list">
               {items.map((item) => (
-                <article key={item.id}>
+                <article key={item.id} className={item.cancelledAt ? "note-corrected" : undefined}>
                   <div className="audit-icon"><FileText size={17} /></div>
-                  <div>
+                  <div className={item.cancelledAt ? "note-original" : undefined}>
                     <strong>{item.medication} · {item.dosage}</strong>
                     <span>{item.patientName} · {item.frequency} · {item.duration}</span>
                     <small>{item.clinician} · {item.date}</small>
                     {item.notes && <small className="body-copy">{item.notes}</small>}
                   </div>
+                  {item.cancelledAt && (
+                    <p className="note-correction-flag">
+                      Cancelled {new Date(item.cancelledAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} by {item.cancelledBy || "staff"}. Reason: {item.cancelReason}. Kept on the record.
+                    </p>
+                  )}
                   <div className="form-actions" style={{ marginTop: 0 }}>
                     <Button variant="secondary" onClick={() => download(item)}><Download size={16} /> Download</Button>
-                    {canIssue && <Button variant="ghost" onClick={() => void remove(item.id)}>Remove</Button>}
+                    {canIssue && !item.cancelledAt && cancelling !== item.id && <Button variant="ghost" onClick={() => { setCancelling(item.id); setCancelReason("") }}>Cancel prescription</Button>}
                   </div>
+                  {cancelling === item.id && (
+                    <div className="note-form">
+                      <label className="field">
+                        <span>Reason for cancelling *</span>
+                        <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. Issued to the wrong patient" />
+                      </label>
+                      <div className="form-actions">
+                        <Button variant="ghost" onClick={() => setCancelling(null)}>Back</Button>
+                        <Button disabled={cancelReason.trim().length < 3} onClick={() => void cancelRx(item.id)}>Cancel prescription</Button>
+                      </div>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
