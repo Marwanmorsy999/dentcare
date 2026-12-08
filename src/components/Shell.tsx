@@ -30,6 +30,8 @@ import {
 } from "lucide-react"
 import { useTheme } from "../app/theme"
 import { supabase } from "../lib/supabase"
+import { demoAccounts, demoMode, type DemoAccount } from "../app/demo"
+import { signInAndRoute } from "../app/session"
 import { patients, refreshPatients } from "../app/patients"
 import { refreshAppointments } from "../app/appointments"
 import { refreshPractice } from "../app/practice"
@@ -415,6 +417,19 @@ export function AppShell() {
     if (filteredSearch[0]) navigateFromSearch(filteredSearch[0].route)
   }
 
+  const [switchError, setSwitchError] = useState("")
+  async function switchTo(account: DemoAccount) {
+    setSwitchError("")
+    try {
+      await supabase.auth.signOut().catch(() => undefined)
+      const path = await signInAndRoute(account.email, account.password, false)
+      // Full reload so nothing from the previous account stays in memory.
+      window.location.assign(path)
+    } catch (err) {
+      setSwitchError(err instanceof Error ? err.message : "Could not switch account.")
+    }
+  }
+
   function signOut() {
     void supabase.auth.signOut().catch(() => undefined).finally(() => {
       // Full reload so no patient or billing data stays in memory for the next person.
@@ -603,6 +618,19 @@ export function AppShell() {
               </button>
               {menuOpen && (
                 <div className="profile-menu">
+                  {demoMode && (
+                    <>
+                      <small className="menu-label">Switch account</small>
+                      {demoAccounts
+                        .filter((account) => account.email !== (userEmail ?? "").toLowerCase())
+                        .map((account) => (
+                          <button key={account.email} type="button" onClick={() => void switchTo(account)}>
+                            {account.label}{account.role ? ` · ${account.role}` : ""}
+                          </button>
+                        ))}
+                      {switchError && <small role="alert" className="menu-label">{switchError}</small>}
+                    </>
+                  )}
                   <button type="button" className="sign-out" onClick={signOut}>
                     <LogOut size={15} /> Sign out
                   </button>
@@ -611,6 +639,7 @@ export function AppShell() {
             </div>
           </div>
         </header>
+        {demoMode && <div className="demo-banner">Presentation mode: demo data only. Use the menu at the top right to switch account.</div>}
         <main className="content">
           {authError && <div role="alert" className="data-error-banner">{authError} Refresh the page to retry.</div>}
           {dataError && <div role="alert" className="data-error-banner">{dataError}</div>}

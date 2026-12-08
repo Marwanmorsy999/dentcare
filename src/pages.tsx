@@ -103,6 +103,8 @@ import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./f
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
 import { drugInfo } from "./app/reference"
+import { signInAndRoute } from "./app/session"
+import { demoAccounts, demoMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
 import { COMMON_ORDERS, CORRECTION_TAG, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
@@ -335,20 +337,11 @@ export function Login() {
   const [authError, setAuthError] = useState("")
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  async function logIn() {
+  async function logIn(emailArg = email, passwordArg = password) {
     setAuthError("")
     setSubmitting(true)
     try {
-      await supabase.auth.signInWithPassword(email.trim(), password, remember)
-      const session = await supabase.auth.getSession()
-      if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
-      const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
-      if (!data || data.account_status !== "active") {
-        await supabase.auth.signOut()
-        throw new Error("This account is disabled or has not been activated.")
-      }
-      const role = String(data.role).toLowerCase()
-      navigate(role === "patient" ? "/my/appointments" : role === "admin" ? "/admin/users" : "/dashboard")
+      navigate(await signInAndRoute(emailArg, passwordArg, remember))
     } catch (err: any) {
       setAuthError(err?.message || "Sign in failed.")
     } finally {
@@ -486,6 +479,20 @@ export function Login() {
             </Link>
           </p>
         </form>
+        {demoMode && (
+          <div className="demo-panel" role="group" aria-label="Presentation mode">
+            <strong>Presentation mode</strong>
+            <small>Demo data only. Pick a role to sign in with one click.</small>
+            <div className="demo-buttons">
+              {demoAccounts.map((account) => (
+                <button key={account.email} type="button" disabled={submitting} onClick={() => void logIn(account.email, account.password)}>
+                  <b>{account.label}</b>
+                  {account.role && <span>{account.role}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <footer className="login-side-foot">
           <span>Access is restricted and activity is logged.</span>
           <span>DentCare © {new Date().getFullYear()}</span>
