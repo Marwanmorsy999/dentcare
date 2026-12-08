@@ -202,11 +202,11 @@ Migrations 20261207130000, 20261207131000, 20261207132000 (applied live).
 - security_invariants.sql extended for the new tables and rules.
 
 
-Presentation mode (demo deployments only)
-=========================================
-- One-click sign-in buttons on the login page and a "Switch account" list in the
-  profile menu, plus a banner. Off by default. Turns on only when VITE_DEMO_MODE=true
-  and VITE_DEMO_ACCOUNTS is set, and it refuses to turn on against the real clinic
-  Supabase project even if the flag is set by mistake (the demo passwords are
-  shipped to the browser, so it must point at a separate demo database).
-- Login now shares one sign-in routine (src/app/session.ts) with the switcher.
+Presentation mode
+=================
+- Login page shows Admin / Dentist / Receptionist / Patient buttons that sign straight
+  in as the existing account for that role, no email or password typed. The profile menu
+  has "Switch role". On by default; VITE_PRESENTATION_MODE=off hides the buttons.
+- Sign-in is done by the public presentation-login edge function, which picks the oldest
+  active account for the role and returns a one-time token. No email or password is
+  stored in the code. Delete that function in Supabase to switch this off completely.

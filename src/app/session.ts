@@ -6,9 +6,8 @@ export function landingPathFor(role: string) {
   return r === "patient" ? "/my/appointments" : r === "admin" ? "/admin/users" : "/dashboard"
 }
 
-/** Signs in, confirms the account is active, and returns where to go next. */
-export async function signInAndRoute(email: string, password: string, remember = true): Promise<string> {
-  await supabase.auth.signInWithPassword(email.trim(), password, remember)
+/** Confirms the signed-in account is active and returns where its role lands. */
+async function finishSignIn(): Promise<string> {
   const session = await supabase.auth.getSession()
   if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
   const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()
@@ -17,4 +16,18 @@ export async function signInAndRoute(email: string, password: string, remember =
     throw new Error("This account is disabled or has not been activated.")
   }
   return landingPathFor(String(data.role))
+}
+
+/** Presentation mode: sign in as the existing account for a role, no credentials typed. */
+export async function enterAsRole(role: string): Promise<string> {
+  const result = await supabase.invoke<{ token_hash?: string; error?: string }>("presentation-login", { role })
+  if (!result?.token_hash) throw new Error(result?.error || "Presentation sign-in is not available.")
+  await supabase.auth.signInWithTokenHash(result.token_hash, false)
+  return finishSignIn()
+}
+
+/** Signs in, confirms the account is active, and returns where to go next. */
+export async function signInAndRoute(email: string, password: string, remember = true): Promise<string> {
+  await supabase.auth.signInWithPassword(email.trim(), password, remember)
+  return finishSignIn()
 }

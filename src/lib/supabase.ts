@@ -120,6 +120,15 @@ export const auth = {
     if (data?.access_token) writeSession(normalizeSession(data), remember)
     return data
   },
+  /** Completes a one-time sign-in token (used by presentation mode). */
+  async signInWithTokenHash(tokenHash: string, remember = false) {
+    const data = await request<any>("/auth/v1/verify", {
+      method: "POST",
+      body: JSON.stringify({ type: "magiclink", token_hash: tokenHash }),
+    })
+    if (data?.access_token) writeSession(normalizeSession(data), remember)
+    return data
+  },
   async signOut() {
     try { await request("/auth/v1/logout", { method: "POST" }) }
     finally { writeSession(null) }

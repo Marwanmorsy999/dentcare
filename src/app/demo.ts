@@ -1,37 +1,19 @@
-/** Presentation mode: one-click sign-in and an account switcher for demos.
+/** Presentation mode: role buttons that sign straight in as the existing account for
+ *  that role, so a demo needs no typing. The sign-in itself happens in the
+ *  presentation-login edge function; no email or password is stored in this code.
  *
- *  It exists only in a separate demo deployment that points at a demo database with
- *  made-up patients. It is OFF unless VITE_DEMO_MODE is "true" and demo accounts are
- *  supplied, and it refuses to turn on against the real clinic project even if the
- *  flag is set by mistake, because the demo passwords are shipped to the browser. */
+ *  On by default. Set VITE_PRESENTATION_MODE=off to hide the buttons, or delete the
+ *  presentation-login function in Supabase to stop it working at all. */
 
-export type DemoAccount = { label: string; role: string; email: string; password: string }
+export type PresentationRole = { role: "admin" | "dentist" | "receptionist" | "patient"; label: string }
 
-export const PRODUCTION_PROJECT_REF = "odtphwqiellwfbtfirba"
+export const PRESENTATION_ROLES: PresentationRole[] = [
+  { role: "admin", label: "Admin" },
+  { role: "dentist", label: "Dentist" },
+  { role: "receptionist", label: "Receptionist" },
+  { role: "patient", label: "Patient" },
+]
 
-export function parseDemoAccounts(env: { flag?: string; accounts?: string; supabaseUrl?: string }): DemoAccount[] {
-  if (env.flag !== "true") return []
-  if ((env.supabaseUrl ?? "").toLowerCase().includes(PRODUCTION_PROJECT_REF)) return []
-  try {
-    const raw = JSON.parse(env.accounts ?? "[]")
-    if (!Array.isArray(raw)) return []
-    return raw
-      .filter((a) => a && typeof a.email === "string" && typeof a.password === "string" && a.email && a.password)
-      .map((a) => ({
-        label: String(a.label ?? a.email),
-        role: String(a.role ?? ""),
-        email: a.email.trim().toLowerCase(),
-        password: a.password,
-      }))
-  } catch {
-    return []
-  }
-}
+export const isPresentationEnabled = (flag: string | undefined) => (flag ?? "").trim().toLowerCase() !== "off"
 
-export const demoAccounts: DemoAccount[] = parseDemoAccounts({
-  flag: import.meta.env.VITE_DEMO_MODE,
-  accounts: import.meta.env.VITE_DEMO_ACCOUNTS,
-  supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
-})
-
-export const demoMode = demoAccounts.length > 0
+export const presentationMode = isPresentationEnabled(import.meta.env.VITE_PRESENTATION_MODE)

@@ -1,34 +1,18 @@
 import { describe, expect, it } from "vitest"
-import { PRODUCTION_PROJECT_REF, parseDemoAccounts } from "../demo"
+import { PRESENTATION_ROLES, isPresentationEnabled } from "../demo"
 import { landingPathFor } from "../session"
 
-const accounts = JSON.stringify([
-  { label: "Dentist", role: "dentist", email: "Dentist@Demo.test", password: "x1" },
-  { label: "Admin", role: "admin", email: "admin@demo.test", password: "x2" },
-])
-const demoUrl = "https://demoprojectref.supabase.co"
-
 describe("presentation mode", () => {
-  it("is off unless the flag is exactly true", () => {
-    expect(parseDemoAccounts({ accounts, supabaseUrl: demoUrl })).toEqual([])
-    expect(parseDemoAccounts({ flag: "1", accounts, supabaseUrl: demoUrl })).toEqual([])
-    expect(parseDemoAccounts({ flag: "false", accounts, supabaseUrl: demoUrl })).toEqual([])
+  it("is on unless explicitly turned off", () => {
+    expect(isPresentationEnabled(undefined)).toBe(true)
+    expect(isPresentationEnabled("")).toBe(true)
+    expect(isPresentationEnabled("true")).toBe(true)
+    expect(isPresentationEnabled("off")).toBe(false)
+    expect(isPresentationEnabled(" OFF ")).toBe(false)
   })
-  it("turns on with the flag, a demo database and accounts", () => {
-    const list = parseDemoAccounts({ flag: "true", accounts, supabaseUrl: demoUrl })
-    expect(list).toHaveLength(2)
-    expect(list[0].email).toBe("dentist@demo.test")
-  })
-  it("refuses to turn on against the real clinic project", () => {
-    const prod = `https://${PRODUCTION_PROJECT_REF}.supabase.co`
-    expect(parseDemoAccounts({ flag: "true", accounts, supabaseUrl: prod })).toEqual([])
-    expect(parseDemoAccounts({ flag: "true", accounts, supabaseUrl: prod.toUpperCase() })).toEqual([])
-  })
-  it("ignores broken or incomplete account lists", () => {
-    expect(parseDemoAccounts({ flag: "true", accounts: "not json", supabaseUrl: demoUrl })).toEqual([])
-    expect(parseDemoAccounts({ flag: "true", accounts: '{"a":1}', supabaseUrl: demoUrl })).toEqual([])
-    expect(parseDemoAccounts({ flag: "true", accounts: '[{"email":"a@b.c"},{"password":"p"}]', supabaseUrl: demoUrl })).toEqual([])
-    expect(parseDemoAccounts({ flag: "true", supabaseUrl: demoUrl })).toEqual([])
+  it("offers one button per role and stores no credentials", () => {
+    expect(PRESENTATION_ROLES.map((r) => r.role)).toEqual(["admin", "dentist", "receptionist", "patient"])
+    expect(JSON.stringify(PRESENTATION_ROLES)).not.toMatch(/@|password/i)
   })
 })
 

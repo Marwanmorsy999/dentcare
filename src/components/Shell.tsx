@@ -30,8 +30,8 @@ import {
 } from "lucide-react"
 import { useTheme } from "../app/theme"
 import { supabase } from "../lib/supabase"
-import { demoAccounts, demoMode, type DemoAccount } from "../app/demo"
-import { signInAndRoute } from "../app/session"
+import { PRESENTATION_ROLES, presentationMode, type PresentationRole } from "../app/demo"
+import { enterAsRole } from "../app/session"
 import { patients, refreshPatients } from "../app/patients"
 import { refreshAppointments } from "../app/appointments"
 import { refreshPractice } from "../app/practice"
@@ -418,11 +418,11 @@ export function AppShell() {
   }
 
   const [switchError, setSwitchError] = useState("")
-  async function switchTo(account: DemoAccount) {
+  async function switchTo(target: PresentationRole) {
     setSwitchError("")
     try {
       await supabase.auth.signOut().catch(() => undefined)
-      const path = await signInAndRoute(account.email, account.password, false)
+      const path = await enterAsRole(target.role)
       // Full reload so nothing from the previous account stays in memory.
       window.location.assign(path)
     } catch (err) {
@@ -618,14 +618,14 @@ export function AppShell() {
               </button>
               {menuOpen && (
                 <div className="profile-menu">
-                  {demoMode && (
+                  {presentationMode && (
                     <>
-                      <small className="menu-label">Switch account</small>
-                      {demoAccounts
-                        .filter((account) => account.email !== (userEmail ?? "").toLowerCase())
-                        .map((account) => (
-                          <button key={account.email} type="button" onClick={() => void switchTo(account)}>
-                            {account.label}{account.role ? ` · ${account.role}` : ""}
+                      <small className="menu-label">Switch role</small>
+                      {PRESENTATION_ROLES
+                        .filter((item) => item.role !== role)
+                        .map((item) => (
+                          <button key={item.role} type="button" onClick={() => void switchTo(item)}>
+                            {item.label}
                           </button>
                         ))}
                       {switchError && <small role="alert" className="menu-label">{switchError}</small>}
@@ -639,7 +639,7 @@ export function AppShell() {
             </div>
           </div>
         </header>
-        {demoMode && <div className="demo-banner">Presentation mode: demo data only. Use the menu at the top right to switch account.</div>}
+        {presentationMode && <div className="demo-banner">Presentation mode. Use the menu at the top right to switch role.</div>}
         <main className="content">
           {authError && <div role="alert" className="data-error-banner">{authError} Refresh the page to retry.</div>}
           {dataError && <div role="alert" className="data-error-banner">{dataError}</div>}

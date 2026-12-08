@@ -103,8 +103,8 @@ import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./f
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
 import { drugInfo } from "./app/reference"
-import { signInAndRoute } from "./app/session"
-import { demoAccounts, demoMode } from "./app/demo"
+import { enterAsRole, signInAndRoute } from "./app/session"
+import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
 import { COMMON_ORDERS, CORRECTION_TAG, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
@@ -337,11 +337,11 @@ export function Login() {
   const [authError, setAuthError] = useState("")
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  async function logIn(emailArg = email, passwordArg = password) {
+  async function logIn(emailArg = email, passwordArg = password, asRole?: string) {
     setAuthError("")
     setSubmitting(true)
     try {
-      navigate(await signInAndRoute(emailArg, passwordArg, remember))
+      navigate(asRole ? await enterAsRole(asRole) : await signInAndRoute(emailArg, passwordArg, remember))
     } catch (err: any) {
       setAuthError(err?.message || "Sign in failed.")
     } finally {
@@ -479,15 +479,14 @@ export function Login() {
             </Link>
           </p>
         </form>
-        {demoMode && (
+        {presentationMode && (
           <div className="demo-panel" role="group" aria-label="Presentation mode">
             <strong>Presentation mode</strong>
-            <small>Demo data only. Pick a role to sign in with one click.</small>
+            <small>Pick a role to enter with one click. No email or password needed.</small>
             <div className="demo-buttons">
-              {demoAccounts.map((account) => (
-                <button key={account.email} type="button" disabled={submitting} onClick={() => void logIn(account.email, account.password)}>
-                  <b>{account.label}</b>
-                  {account.role && <span>{account.role}</span>}
+              {PRESENTATION_ROLES.map((item) => (
+                <button key={item.role} type="button" disabled={submitting} onClick={() => void logIn("", "", item.role)}>
+                  <b>{item.label}</b>
                 </button>
               ))}
             </div>
