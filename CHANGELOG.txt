@@ -210,3 +210,34 @@ Presentation mode
 - Sign-in is done by the public presentation-login edge function, which picks the oldest
   active account for the role and returns a one-time token. No email or password is
   stored in the code. Delete that function in Supabase to switch this off completely.
+
+
+Many doctors, many patients, long histories (clinic feedback)
+=============================================================
+Migration 20261208120000 (applied live).
+
+Found by audit:
+- Patients, medical data, appointments, invoices, payments and prescriptions were read in
+  one request each. The server silently stops at 1000 rows, so a clinic past 1000 patients
+  would have lost patients and their allergies from the screen with no warning.
+- Staff saw each other's bookings only after signing in again.
+- The patient list drew every patient at once, with no paging.
+- Two receptionists, or a receptionist and an accepted patient request, could not be told
+  that a room was taken; doctors were already protected by the database.
+- Doctors were free-text names, so a typo created a second "doctor".
+
+Changes:
+- All large loads read page by page (src/lib/supabase.ts fetchAll). Nothing is cut off.
+- Bookings refresh every 30 seconds and when the tab returns to focus.
+- Database now also blocks two patients in one room at the same time. Clash messages say
+  who or what is taken, in plain words.
+- Doctors come from real dentist and hygienist accounts (clinician_directory).
+- New Front desk screen (receptionist, dentist, hygienist): one column per doctor for any
+  day, check in, start, finish and no-show with one click, waiting room with live waiting
+  time, walk-ins, outstanding balance next to each patient, booking-request count, and a
+  recall list with call and WhatsApp links. Arrival time is stamped by the database.
+- Patient register: search by name words, phone, ID, DOB or email; 25 per page; doctors
+  start on their own patients with one click to see everyone.
+- Long records: search and filter a patient's notes by words, type and problem; notes,
+  timeline and prescriptions load in pages with "Show more".
+- Tests: 135 total (patient search tested with 10,000 patients, paging past 1000 rows).

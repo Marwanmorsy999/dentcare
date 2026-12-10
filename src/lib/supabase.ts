@@ -170,9 +170,9 @@ class QueryBuilder<T = any> {
   private columns = "*"
   private payload: unknown = null
   private filters: Filter[] = []
-  private orderColumn: string | null = null
-  private ascending = true
+  private orders: { column: string; ascending: boolean }[] = []
   private limitCount: number | null = null
+  private offsetCount: number | null = null
   private singleRow = false
   private upsertConflict = "id"
   constructor(table: string) { this.table = table }
@@ -184,8 +184,11 @@ class QueryBuilder<T = any> {
   eq(column: string, value: unknown) { this.filters.push({ column, operator: "eq", value }); return this }
   neq(column: string, value: unknown) { this.filters.push({ column, operator: "neq", value }); return this }
   is(column: string, value: null | boolean) { this.filters.push({ column, operator: "is", value }); return this }
-  order(column: string, options?: { ascending?: boolean }) { this.orderColumn = column; this.ascending = options?.ascending ?? true; return this }
+  /** Call more than once to add tie-breakers: .order("created_at").order("id"). */
+  order(column: string, options?: { ascending?: boolean }) { this.orders.push({ column, ascending: options?.ascending ?? true }); return this }
   limit(count: number) { this.limitCount = count; return this }
+  /** Rows from..to inclusive, zero-based, like PostgREST ranges. */
+  range(from: number, to: number) { this.offsetCount = from; this.limitCount = to - from + 1; return this }
   single() { this.singleRow = true; return this }
   then<TResult1 = T, TResult2 = never>(
     onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null,
@@ -197,8 +200,9 @@ class QueryBuilder<T = any> {
     const params = new URLSearchParams()
     if (includeSelect) params.set("select", this.columns)
     for (const filter of this.filters) params.append(filter.column, `${filter.operator}.${String(filter.value)}`)
-    if (this.orderColumn) params.set("order", `${this.orderColumn}.${this.ascending ? "asc" : "desc"}`)
+    if (this.orders.length) params.set("order", this.orders.map((o) => `${o.column}.${o.ascending ? "asc" : "desc"}`).join(","))
     if (this.limitCount !== null) params.set("limit", String(this.limitCount))
+    if (this.offsetCount !== null) params.set("offset", String(this.offsetCount))
     return params
   }
   private async execute(): Promise<any> {
@@ -271,6 +275,36 @@ export const storage = {
     const signed = result.signedURL
     return signed.startsWith("http") ? signed : `${SUPABASE_URL}/storage/v1${signed.startsWith("/") ? "" : "/"}${signed}`
   },
+}
+
+/** Reads pages until a short page arrives. Pure so it can be tested without a server. */
+export async function paginate<T>(fetchPage: (from: number, to: number) => Promise<T[]>, pageSize = 1000, maxPages = 100): Promise<T[]> {
+  const all: T[] = []
+  for (let page = 0; page < maxPages; page++) {
+    const rows = await fetchPage(page * pageSize, page * pageSize + pageSize - 1)
+    all.push(...rows)
+    if (rows.length < pageSize) return all
+  }
+  throw new Error("This list is too large to load in one go.")
+}
+
+/** Loads every row of a table. The server caps a single response at 1000 rows and does
+ *  so silently, so anything that must be complete (patients, allergies, invoices) reads
+ *  page by page. `configure` adds filters and ordering; a stable order is added for you. */
+export async function fetchAll<T = any>(
+  table: string,
+  configure?: (query: any) => any,
+  columns = "*",
+  orderBy: string = "id",
+): Promise<T[]> {
+  return paginate<T>(async (start, end) => {
+    let query = from(table).select(columns)
+    if (configure) query = configure(query)
+    query = query.order(orderBy).range(start, end)
+    const { data } = await query
+    if (!Array.isArray(data)) throw new Error(`Could not load ${table}.`)
+    return data as T[]
+  })
 }
 
 export const supabase = { auth, from, rpc, invoke, storage }

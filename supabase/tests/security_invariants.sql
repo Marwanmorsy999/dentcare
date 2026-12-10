@@ -100,6 +100,10 @@ begin
     raise exception 'Prescriptions can be deleted; they must be cancelled with a reason instead';
   end if;
 
+  if has_function_privilege('anon', 'public.clinician_directory()', 'EXECUTE') then
+    raise exception 'The doctor directory is callable without signing in';
+  end if;
+
   if has_function_privilege('anon', 'public.log_record_access(text,text)', 'EXECUTE') then
     raise exception 'Record-access logging is callable without signing in';
   end if;

@@ -60,7 +60,7 @@ const dayName = (iso: string) => {
 }
 
 const tone = (s: ApptStatus): "blue" | "green" | "amber" | "red" | "gray" =>
-  s === "Confirmed" ? "green" : s === "Scheduled" ? "blue" : s === "Requested" ? "amber" : s === "Completed" ? "gray" : s === "No-show" ? "amber" : "red"
+  s === "Confirmed" ? "green" : s === "Scheduled" ? "blue" : s === "Requested" ? "amber" : s === "Arrived" ? "amber" : s === "In chair" ? "green" : s === "Completed" ? "gray" : s === "No-show" ? "amber" : "red"
 
 function SectionTitle({ title, meta }: { title: string; meta?: string }) {
   return (

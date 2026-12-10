@@ -7,7 +7,7 @@
  *  (direct table writes are revoked), the server assigns invoice numbers and
  *  recomputes totals, and nothing is kept in browser storage. */
 import { useEffect, useState, useSyncExternalStore } from "react"
-import { supabase } from "../lib/supabase"
+import { fetchAll, supabase } from "../lib/supabase"
 import { addDays, toISODate, todayISO } from "./clock"
 
 export type InvoiceState = "draft" | "issued" | "void"
@@ -73,6 +73,17 @@ export const paidOf = (payments: Payment[], invoiceId: string) =>
 
 export const balanceOf = (inv: Invoice, payments: Payment[]) =>
   inv.state !== "issued" ? 0 : Math.max(0, round2(totalOf(inv) - paidOf(payments, inv.id)))
+
+/** What each patient still owes on issued invoices, keyed by patient slug. Zero balances are left out. */
+export function outstandingByPatient(invoices: Invoice[], payments: Payment[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const inv of invoices) {
+    if (!inv.patientSlug) continue
+    const due = balanceOf(inv, payments)
+    if (due > 0) out.set(inv.patientSlug, round2((out.get(inv.patientSlug) ?? 0) + due))
+  }
+  return out
+}
 
 export function statusOf(inv: Invoice, payments: Payment[]): InvoiceStatus {
   if (inv.state === "void") return "Void"
@@ -174,12 +185,11 @@ const receivedAt = (date: string) => (date === todayISO() ? new Date().toISOStri
 /** Replace the local picture with what the database holds. Returns an error message, or null. */
 export async function refreshBilling(): Promise<string | null> {
   try {
-    const [inv, pay]: any[] = await Promise.all([
-      supabase.from("invoices").select("*").order("created_at", { ascending: false }),
-      supabase.from("payments").select("*").order("received_at", { ascending: false }),
+    const [inv, pay]: any[][] = await Promise.all([
+      fetchAll("invoices", (q) => q.order("created_at", { ascending: false })),
+      fetchAll("payments", (q) => q.order("received_at", { ascending: false })),
     ])
-    if (!Array.isArray(inv?.data) || !Array.isArray(pay?.data)) return "Billing data could not be loaded."
-    commit({ invoices: inv.data.map(rowToInvoice), payments: pay.data.map(rowToPayment) })
+    commit({ invoices: inv.map(rowToInvoice), payments: pay.map(rowToPayment) })
     return null
   } catch (error) {
     return error instanceof Error ? error.message : "Billing data could not be loaded."

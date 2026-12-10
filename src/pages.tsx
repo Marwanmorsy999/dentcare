@@ -54,7 +54,7 @@ import {
   SelectField,
 } from "./components/ui"
 import { useTheme } from "./app/theme"
-import { supabase } from "./lib/supabase"
+import { fetchAll, supabase } from "./lib/supabase"
 import { ManageAppointmentView, TodaySchedule, clinicianNames } from "./features/appointments"
 import {
   REASONS,
@@ -93,6 +93,7 @@ import {
   patients,
   portalPatient,
   registerPatient,
+  matchPatients,
   saveMedicalData,
   getSelectedSlug,
   setSelectedSlug,
@@ -107,7 +108,8 @@ import { enterAsRole, signInAndRoute } from "./app/session"
 import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
-import { COMMON_ORDERS, CORRECTION_TAG, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
+import { recallDue } from "./app/frontdesk"
+import { COMMON_ORDERS, CORRECTION_TAG, filterNotes, NOTE_TYPES, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
 import { balanceOf, isOverdue, useBilling, useBillingSync } from "./app/billing"
 
 export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
@@ -548,19 +550,7 @@ export function Dashboard() {
   const canSeePlans = ["admin", "dentist", "hygienist"].includes(role)
   const accepted = useAcceptedPlans(canSeePlans)
   const planCount = accepted.length
-  const sixMonthsAgo = new Date(now)
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-  const recallList = patients
-    .filter((p) => {
-      const last = Date.parse(p.lastVisit)
-      return (
-        p.status === "Active" &&
-        !Number.isNaN(last) &&
-        last < sixMonthsAgo.getTime() &&
-        upcoming(forPatient(list, p)).length === 0
-      )
-    })
-    .sort((a, b) => Date.parse(a.lastVisit) - Date.parse(b.lastVisit))
+  const recallList = recallDue(patients, list)
   const recallsDue = recallList.length
   // Who is coming in today and what the clinician should know before they sit down.
   const clinicalRole = ["admin", "dentist", "hygienist"].includes(role)
@@ -811,28 +801,28 @@ function SectionHead({
 }
 function PatientTable({ caption }: { caption?: string }) {
   const practice = usePractice()
+  const outlet = useOutletContext<{ role?: string; name?: string }>()
+  // A doctor starts on their own patients; "All clinicians" is one click away.
+  const mine = ["dentist", "hygienist"].includes(outlet?.role ?? "")
+    ? practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase())
+    : undefined
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("All patients")
-  const [clinicianFilter, setClinicianFilter] = useState("All clinicians")
+  const [clinicianFilter, setClinicianFilter] = useState(mine ?? "All clinicians")
+  const [page, setPage] = useState(0)
+  const PAGE_SIZE = 25
 
-  const filtered = patients.filter((p) => {
-    const matchesQuery =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.id.includes(search) ||
-      p.dob.includes(search)
-    const matchesStatus =
-      statusFilter === "All patients" || p.status === statusFilter
-    const matchesClinician =
-      clinicianFilter === "All clinicians" || p.clinician === clinicianFilter
-    return matchesQuery && matchesStatus && matchesClinician
-  })
+  const filtered = matchPatients(patients, { search, status: statusFilter, clinician: clinicianFilter })
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const shown = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+  useEffect(() => setPage(0), [search, statusFilter, clinicianFilter])
 
   return (
     <>
       <div className="filter-row" style={{ gridTemplateColumns: "2fr 1fr 1fr" }}>
         <Field
           label="Search patients"
-          placeholder="Name, ID or date of birth"
+          placeholder="Name, phone, ID or date of birth"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -857,7 +847,7 @@ function PatientTable({ caption }: { caption?: string }) {
         </SelectField>
       </div>
       <div className="patient-picker">
-        {filtered.map((p) => (
+        {shown.map((p) => (
           <Link
             key={p.id}
             to={`/patients/${p.slug}`}
@@ -885,9 +875,16 @@ function PatientTable({ caption }: { caption?: string }) {
           No matching patients found. Try a different name or ID.
         </Notice>
       )}
+      {pages > 1 && (
+        <nav className="pager" aria-label="Patient pages">
+          <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page + 1} of {pages}</span>
+          <Button variant="secondary" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</Button>
+        </nav>
+      )}
       <small className="table-note">
         {caption ??
-          `Showing ${filtered.length} of ${patients.length} registered patients`}
+          `Showing ${filtered.length === 0 ? 0 : page * PAGE_SIZE + 1}–${Math.min(filtered.length, (page + 1) * PAGE_SIZE)} of ${filtered.length} matching, ${patients.length} registered`}
       </small>
     </>
   )
@@ -1307,6 +1304,10 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const canCosign = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const { problems } = useProblems(canWrite || portal ? slug : undefined)
   const { rows: vitalRows } = useVitals(canWrite ? slug : undefined)
+  const [noteQuery, setNoteQuery] = useState("")
+  const [noteType, setNoteType] = useState("")
+  const [noteProblem, setNoteProblem] = useState("")
+  const [noteLimit, setNoteLimit] = useState(8)
   const [noteSaved, setNoteSaved] = useState(false)
   const [noteError, setNoteError] = useState("")
   const [savingNote, setSavingNote] = useState(false)
@@ -1423,6 +1424,8 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     }
   }
 
+  const visibleNotes = filterNotes(notes, { query: noteQuery, type: noteType, problemId: noteProblem })
+  const filtering = !!(noteQuery.trim() || noteType || noteProblem)
   const corrections = correctionMap(notes)
   const byKey = new Map(notes.map((n) => [n.key, n]))
   const problemLabel = (n: NoteView) => {
@@ -1459,11 +1462,41 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
               onSubmit={saveNote}
             />
           )}
+          {notes.length > 4 && (
+            <div className="note-filter">
+              <label className="field">
+                <span>Search this record</span>
+                <input value={noteQuery} onChange={(e) => { setNoteQuery(e.target.value); setNoteLimit(8) }} placeholder="e.g. molar, abscess, extraction" />
+              </label>
+              <label className="field">
+                <span>Type</span>
+                <span className="select-wrap">
+                  <select value={noteType} onChange={(e) => { setNoteType(e.target.value); setNoteLimit(8) }}>
+                    <option value="">All types</option>
+                    {[...NOTE_TYPES.map((t) => t.tag), CORRECTION_TAG].map((tag) => (<option key={tag}>{tag}</option>))}
+                  </select>
+                </span>
+              </label>
+              {problems.length > 0 && (
+                <label className="field">
+                  <span>Problem</span>
+                  <span className="select-wrap">
+                    <select value={noteProblem} onChange={(e) => { setNoteProblem(e.target.value); setNoteLimit(8) }}>
+                      <option value="">All problems</option>
+                      {problems.map((p) => (<option key={p.id} value={p.id}>#{p.number} {p.title}</option>))}
+                    </select>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
           {notes.length === 0 ? (
             <Notice tone="info">{portal ? "No clinical notes have been published to your portal yet." : "No clinical notes are recorded for this patient yet."}</Notice>
+          ) : visibleNotes.length === 0 ? (
+            <Notice tone="warning">No notes match. Clear the search or filters to see the full record.</Notice>
           ) : (
             <div className="note-list">
-              {notes.map((note) => (
+              {visibleNotes.slice(0, noteLimit).map((note) => (
                 <NoteEntry
                   key={note.key}
                   note={{ ...note, problemLabel: problemLabel(note) }}
@@ -1473,6 +1506,13 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
                   onCosign={canCosign && !note.cosignedBy && note.clinician !== outlet?.name ? cosignNote : undefined}
                 />
               ))}
+            </div>
+          )}
+          {visibleNotes.length > noteLimit && (
+            <div className="pager">
+              <Button variant="secondary" onClick={() => setNoteLimit(noteLimit + 8)}>
+                Show 8 more ({visibleNotes.length - noteLimit} older {filtering ? "matching " : ""}note{visibleNotes.length - noteLimit === 1 ? "" : "s"})
+              </Button>
             </div>
           )}
         </Card>
@@ -2108,6 +2148,7 @@ export function RegisterPatient() {
 }
 
 export { Appointments } from "./features/appointments"
+export { FrontDesk } from "./features/frontdesk"
 export { PracticeSettingsPage as Settings } from "./features/settings"
 
 export function ManageAppointment() {
@@ -3459,6 +3500,7 @@ export function Prescriptions() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [override, setOverride] = useState(false)
+  const [rxLimit, setRxLimit] = useState(25)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [cancelReason, setCancelReason] = useState("")
   const chosen = patients.find((item) => item.slug === form.patientSlug)
@@ -3482,8 +3524,7 @@ export function Prescriptions() {
     let cancelled = false
     async function load() {
       try {
-        const { data } = await supabase.from("prescriptions").select("*").order("created_at", { ascending: false })
-        if (!Array.isArray(data)) throw new Error("Prescriptions could not be loaded.")
+        const data = await fetchAll<any>("prescriptions", (q) => q.order("created_at", { ascending: false }))
         if (!cancelled) setItems(data.map((row: any) => ({
           id: row.id,
           patientSlug: row.patient_slug ?? undefined,
@@ -3685,7 +3726,7 @@ export function Prescriptions() {
         {loading ? <Notice tone="info">Loading prescriptions…</Notice> :
           items.length === 0 ? <Notice tone="info">No prescriptions have been issued.</Notice> : (
             <div className="audit-list">
-              {items.map((item) => (
+              {items.slice(0, rxLimit).map((item) => (
                 <article key={item.id} className={item.cancelledAt ? "note-corrected" : undefined}>
                   <div className="audit-icon"><FileText size={17} /></div>
                   <div className={item.cancelledAt ? "note-original" : undefined}>
@@ -3720,6 +3761,11 @@ export function Prescriptions() {
             </div>
           )
         }
+        {items.length > rxLimit && (
+          <div className="pager">
+            <Button variant="secondary" onClick={() => setRxLimit(rxLimit + 25)}>Show 25 more ({items.length - rxLimit} older)</Button>
+          </div>
+        )}
       </Card>
     </>
   )

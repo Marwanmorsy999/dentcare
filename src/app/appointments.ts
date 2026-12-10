@@ -3,10 +3,10 @@
  *  anywhere shows up everywhere. The database is the source of truth; nothing
  *  is kept in browser storage. */
 import { useSyncExternalStore } from "react"
-import { supabase } from "../lib/supabase"
+import { fetchAll, supabase } from "../lib/supabase"
 import { addMinutes, dayLabel, nowHM, todayISO } from "./clock"
 
-export type ApptStatus = "Requested" | "Scheduled" | "Confirmed" | "Completed" | "Cancelled" | "Declined" | "No-show"
+export type ApptStatus = "Requested" | "Scheduled" | "Confirmed" | "Arrived" | "In chair" | "Completed" | "Cancelled" | "Declined" | "No-show"
 
 export type Appointment = {
   id: string
@@ -22,6 +22,8 @@ export type Appointment = {
   notes?: string
   source?: "staff" | "patient"
   createdAt?: string
+  /** Set by the database when the patient is checked in */
+  arrivedAt?: string
 }
 
 export const DEFAULT_DURATION = 30
@@ -62,6 +64,18 @@ function toRow(a: Appointment) {
   }
 }
 
+/** Turns the database's overlap rules into a sentence a receptionist can act on. */
+export function friendlyScheduleError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  if (message.includes("appointments_no_clinician_overlap")) {
+    return new Error("That doctor was just booked for this time by someone else. Pick another time or another doctor.")
+  }
+  if (message.includes("appointments_no_room_overlap")) {
+    return new Error("That room is already in use at this time. Pick another room or time.")
+  }
+  return error instanceof Error ? error : new Error(message || "Appointment could not be saved.")
+}
+
 function reportWriteError(error: unknown) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("dentcare-data-error", {
@@ -97,8 +111,9 @@ export async function addAppointment(input: Omit<Appointment, "id" | "createdAt"
     commit([appt, ...items])
     return appt
   } catch (error) {
-    reportWriteError(error)
-    throw error
+    const friendly = friendlyScheduleError(error)
+    reportWriteError(friendly)
+    throw friendly
   }
 }
 
@@ -111,11 +126,14 @@ export async function updateAppointment(id: string, patch: Partial<Appointment>)
     if (!Array.isArray(data) || data.length !== 1) {
       throw new Error("Appointment change was not confirmed by the database.")
     }
-    commit(items.map((appointment) => appointment.id === id ? updated : appointment))
-    return updated
+    const saved = (data as any[])[0]
+    const stamped = saved?.arrived_at ? { ...updated, arrivedAt: saved.arrived_at } : updated
+    commit(items.map((appointment) => appointment.id === id ? stamped : appointment))
+    return stamped
   } catch (error) {
-    reportWriteError(error)
-    throw error
+    const friendly = friendlyScheduleError(error)
+    reportWriteError(friendly)
+    throw friendly
   }
 }
 
@@ -130,8 +148,7 @@ export async function removeAppointment(id: string) {
 }
 
 export async function refreshAppointments() {
-  const { data } = await supabase.from("appointments").select("*").order("created_at", { ascending: false })
-  if (!Array.isArray(data)) throw new Error("Appointments could not be loaded.")
+  const data = await fetchAll<any>("appointments", (q) => q.order("created_at", { ascending: false }))
   const remote: Appointment[] = data.map((row: any) => ({
     id: row.id,
     patientSlug: row.patient_slug ?? undefined,
@@ -146,13 +163,41 @@ export async function refreshAppointments() {
     notes: row.notes ?? undefined,
     source: row.source ?? "staff",
     createdAt: row.created_at,
+    arrivedAt: row.arrived_at ?? undefined,
   }))
   commit(remote)
 }
 
 /* ---------- queries ---------- */
 
-export const isLive = (a: Appointment) => a.status === "Scheduled" || a.status === "Confirmed"
+/** Booked and still to happen or happening: these hold a doctor and a room. */
+export const isLive = (a: Appointment) =>
+  a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Arrived" || a.status === "In chair"
+
+/** Minutes a checked-in patient has been waiting. */
+export function waitingMinutes(a: Appointment, now = Date.now()) {
+  if (a.status !== "Arrived" || !a.arrivedAt) return 0
+  const since = Date.parse(a.arrivedAt)
+  return Number.isNaN(since) ? 0 : Math.max(0, Math.floor((now - since) / 60000))
+}
+
+/** Keeps every open screen in step with what colleagues book, check in and cancel.
+ *  Returns a function that stops it. */
+export function startAppointmentSync(intervalMs = 30000) {
+  let busy = false
+  const run = async () => {
+    if (busy || (typeof document !== "undefined" && document.visibilityState === "hidden")) return
+    busy = true
+    try { await refreshAppointments() } catch { /* the next tick tries again */ } finally { busy = false }
+  }
+  const timer = setInterval(run, intervalMs)
+  const onVisible = () => { if (document.visibilityState === "visible") void run() }
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible)
+  return () => {
+    clearInterval(timer)
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible)
+  }
+}
 
 export const endTime = (a: Appointment) => addMinutes(a.time, a.duration ?? DEFAULT_DURATION)
 

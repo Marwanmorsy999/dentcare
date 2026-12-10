@@ -88,6 +88,7 @@ export const router = createBrowserRouter([
       { path: "patients/:patientId/billing", ...page("BillingPage") },
       { path: "treatment-plans", ...page("TreatmentPlan") },
       { path: "treatment-plans/new", ...page("CreateTreatmentPlan") },
+      { path: "front-desk", ...page("FrontDesk") },
       { path: "appointments", ...page("Appointments") },
       { path: "appointments/manage", ...page("ManageAppointment") },
       { path: "billing", ...page("InvoicesPage") },

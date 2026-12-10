@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({ invoices: [] as Row[], payments: [] as Row[], cal
 
 vi.mock("../../lib/supabase", () => ({
   isSupabaseConfigured: true,
+  fetchAll: async (table: "invoices" | "payments") => db[table].slice(),
   supabase: {
     from: (table: "invoices" | "payments") => ({
       select: () => ({ order: async () => ({ data: db[table].slice() }) }),

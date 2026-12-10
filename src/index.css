@@ -1716,3 +1716,49 @@ a.table-row > span { min-width: 0 }
 .demo-buttons button span { font-size: 11.5px; color: var(--muted); text-transform: capitalize }
 .demo-banner { padding: 8px 16px; background: var(--amber-bg); color: var(--amber-ink); font-size: 12.5px; text-align: center }
 .menu-label { display: block; padding: 6px 12px 2px; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted) }
+
+/* Front desk */
+.fd-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; justify-content: space-between }
+.fd-dates { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.fd-dates input[type="date"] { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit }
+.fd-doctor { display: flex; flex-direction: column; gap: 4px; min-width: 200px; font-size: 12px; color: var(--muted) }
+.fd-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); font-size: 13px; color: var(--ink-2) }
+.fd-stats b { font-size: 17px; margin-right: 4px; color: var(--ink); font-variant-numeric: tabular-nums }
+.fd-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin-top: 16px }
+.fd-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px }
+.fd-empty { margin: 0; padding: 14px 4px; font-size: 13px; color: var(--muted) }
+.fd-list { list-style: none; margin: 0; padding: 0 }
+.fd-visit { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px; padding: 12px 4px; border-top: 1px solid var(--border-soft) }
+.fd-visit:first-child { border-top: 0 }
+.fd-time { display: flex; flex-direction: column; font-variant-numeric: tabular-nums }
+.fd-time b { font-size: 14px; color: var(--ink) }
+.fd-time small { font-size: 11px; color: var(--muted) }
+.fd-main { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.fd-main strong { font-size: 13.5px }
+.fd-main strong a { color: var(--ink); text-decoration: none }
+.fd-main strong a:hover { text-decoration: underline }
+.fd-main small { font-size: 12px; color: var(--muted) }
+.fd-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px }
+.fd-actions { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px }
+.fd-arrived { background: var(--amber-bg); border-radius: var(--r-md) }
+.fd-in-chair { background: var(--green-bg); border-radius: var(--r-md) }
+.fd-completed, .fd-no-show { opacity: .6 }
+.fd-queue { list-style: none; margin: 0; padding: 0; counter-reset: q }
+.fd-queue li { display: flex; align-items: center; gap: 8px; padding: 9px 2px; counter-increment: q }
+.fd-queue li + li, .fd-recalls li + li { border-top: 1px solid var(--border-soft) }
+.fd-queue li::before { content: counter(q); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--raise); font-size: 11px; font-weight: 700 }
+.fd-queue strong { font-size: 13px }
+.fd-queue small { flex: 1; font-size: 12px; color: var(--muted) }
+.fd-pending { margin: 0; font-size: 13.5px }
+.fd-recalls { list-style: none; margin: 0; padding: 0 }
+.fd-recalls li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 2px }
+.fd-recalls strong { display: block; font-size: 13px }
+.fd-recalls small { font-size: 11.5px; color: var(--muted) }
+.fd-contact { display: flex; gap: 10px; flex: none }
+.fd-contact a, .fd-contact button { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none }
+.fd-contact a:hover, .fd-contact button:hover { text-decoration: underline }
+.fd-more { justify-content: center !important; font-size: 12px; color: var(--muted) }
+@media (max-width: 980px) { .fd-layout { grid-template-columns: 1fr } }
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 4px; font-size: 13px; color: var(--muted) }
+.note-filter { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 14px }
+@media (max-width: 640px) { .note-filter { grid-template-columns: 1fr } }

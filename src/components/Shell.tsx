@@ -33,7 +33,7 @@ import { supabase } from "../lib/supabase"
 import { PRESENTATION_ROLES, presentationMode, type PresentationRole } from "../app/demo"
 import { enterAsRole } from "../app/session"
 import { patients, refreshPatients } from "../app/patients"
-import { refreshAppointments } from "../app/appointments"
+import { refreshAppointments, startAppointmentSync } from "../app/appointments"
 import { refreshPractice } from "../app/practice"
 import {
   ADMIN_DATA_EVENT,
@@ -81,6 +81,7 @@ const nav: Record<
 > = {
   dentist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
+    { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Dental Records", to: "/patients", icon: "records" },
@@ -93,6 +94,7 @@ const nav: Record<
   ],
   hygienist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
+    { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Dental Records", to: "/patients", icon: "records" },
@@ -101,6 +103,7 @@ const nav: Record<
   ],
   receptionist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
+    { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Billing", to: "/billing", icon: "billing" },
@@ -253,6 +256,12 @@ export function AppShell() {
     return () => { cancelled = true }
   }, [isLanding, navigate])
 
+  // Staff see colleagues' bookings and check-ins within seconds, not at the next sign-in.
+  useEffect(() => {
+    if (!authReady || role === "patient") return
+    return startAppointmentSync()
+  }, [authReady, role])
+
   const [menuOpen, setMenuOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(
@@ -320,6 +329,12 @@ export function AppShell() {
       route: "/treatment-plans",
       roles: ["dentist"],
       keywords: "plan procedures costs",
+    },
+    {
+      label: "Front desk",
+      route: "/front-desk",
+      roles: ["dentist", "hygienist", "receptionist"],
+      keywords: "check in waiting room walk-in queue doctors today board recall",
     },
     {
       label: "Appointments",

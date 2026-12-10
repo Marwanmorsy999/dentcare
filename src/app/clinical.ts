@@ -506,3 +506,22 @@ export const APPROVED_ABBREVIATIONS: [string, string][] = [
   ["OHI", "oral hygiene instruction"], ["FDI", "FDI tooth numbering"], ["TMJ", "temporomandibular joint"], ["NAD", "no abnormality detected"],
   ["MOD", "mesio-occluso-distal"], ["DO", "disto-occlusal"], ["MO", "mesio-occlusal"], ["O", "occlusal"], ["B", "buccal"], ["L", "lingual"],
 ]
+
+/* ------------------------------------------------- finding things in a long record */
+
+export type NoteSearch = { query: string; type: string; problemId: string }
+
+/** Narrows a patient's notes by words, entry type and problem. Every word must appear
+ *  somewhere in the note, whichever section it is in. Order is kept (newest first). */
+export function filterNotes<
+  T extends { title: string; findings: string; plan: string; tag: string; clinician: string; date: string; problemId?: string | null },
+>(notes: T[], search: NoteSearch): T[] {
+  const words = search.query.toLowerCase().split(/\s+/).filter(Boolean)
+  return notes.filter((n) => {
+    if (search.type && n.tag !== search.type) return false
+    if (search.problemId && n.problemId !== search.problemId) return false
+    if (words.length === 0) return true
+    const hay = `${n.title} ${n.findings} ${n.plan} ${n.tag} ${n.clinician} ${n.date}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}

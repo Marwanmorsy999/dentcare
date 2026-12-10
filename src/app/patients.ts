@@ -2,7 +2,7 @@ import { shortDate } from "./clock"
 /** Patient register for the whole app. Everything here comes from the database
  *  after sign-in; nothing is bundled or stored in the browser. */
 
-import { supabase } from "../lib/supabase"
+import { fetchAll, supabase } from "../lib/supabase"
 
 export type Allergy = { agent: string; reaction: string }
 
@@ -100,11 +100,14 @@ export let portalPatient: Patient | null = null
 
 export async function refreshPatients(options: { includeMedicalData?: boolean } = {}) {
   try {
-    const patientQuery = supabase.from("patients").select("*")
-    const medicalQuery = options.includeMedicalData === false
-      ? Promise.resolve({ data: [] as any[] })
-      : supabase.from("patient_medical_data").select("*")
-    const [{ data }, { data: medicalData }] = await Promise.all([patientQuery, medicalQuery])
+    // Read page by page: one response is silently capped at 1000 rows, which would
+    // drop patients (and their allergies) from a larger clinic without any warning.
+    const [data, medicalData] = await Promise.all([
+      fetchAll<any>("patients", (q) => q.order("name"), "*", "id"),
+      options.includeMedicalData === false
+        ? Promise.resolve([] as any[])
+        : fetchAll<any>("patient_medical_data", undefined, "*", "patient_slug"),
+    ])
     const medicalBySlug = new Map(
       (Array.isArray(medicalData) ? medicalData : []).map((row: any) => [row.patient_slug, row]),
     )
@@ -232,6 +235,26 @@ export async function saveMedicalData(
   patient.medicalHistory = input.medicalHistory.trim()
   patient.alerts = input.alerts.trim()
   return patient
+}
+
+export type PatientQuery = { search: string; status: string; clinician: string }
+
+/** Every word typed must appear in the name, ID, date of birth, email or phone; digits match
+ *  a phone number however it was written. Results are in name order. */
+export function matchPatients(list: Patient[], query: PatientQuery): Patient[] {
+  const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
+  const digits = query.search.replace(/\D/g, "")
+  const wantsPhone = digits.length >= 3
+  return list
+    .filter((p) => {
+      if (query.status !== "All patients" && p.status !== query.status) return false
+      if (query.clinician !== "All clinicians" && p.clinician.trim().toLowerCase() !== query.clinician.trim().toLowerCase()) return false
+      if (words.length === 0) return true
+      const hay = `${p.name} ${p.fullName} ${p.id} ${p.dob} ${p.email}`.toLowerCase()
+      if (words.every((w) => hay.includes(w))) return true
+      return wantsPhone && p.phone.replace(/\D/g, "").includes(digits)
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function findPatient(slug?: string): Patient | undefined {

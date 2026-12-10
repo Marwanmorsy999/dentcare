@@ -224,6 +224,7 @@ export function PatientTimeline({ patient }: { patient: Patient }) {
   const appointments = useAppointments()
   const billing = useBilling()
   const [remote, setRemote] = useState<TimelineEvent[]>([])
+  const [limit, setLimit] = useState(10)
   const clinical = CLINICAL_WRITERS.includes(role)
 
   useEffect(() => {
@@ -312,17 +313,17 @@ export function PatientTimeline({ patient }: { patient: Patient }) {
         detail: `Issued ${i.issueDate}`,
         to: `/billing/${i.id}`,
       }))
-    return mergeTimeline([...local, ...remote, ...invoices], 10)
+    return mergeTimeline([...local, ...remote, ...invoices], 5000)
   }, [appointments, billing.invoices, remote, patient])
 
   return (
     <Card>
-      <SectionTitle title="Timeline" action={events.length ? `Latest ${events.length}` : undefined} />
+      <SectionTitle title="Timeline" action={events.length ? `${Math.min(limit, events.length)} of ${events.length}` : undefined} />
       {events.length === 0 ? (
         <Notice tone="info">Nothing has happened on this record yet. Visits, notes and invoices appear here.</Notice>
       ) : (
         <ol className="timeline">
-          {events.map((event) => {
+          {events.slice(0, limit).map((event) => {
             const Icon = KIND_ICON[event.kind]
             const when = new Date(event.at)
             const label = Number.isNaN(when.getTime())
@@ -347,6 +348,11 @@ export function PatientTimeline({ patient }: { patient: Patient }) {
             )
           })}
         </ol>
+      )}
+      {events.length > limit && (
+        <div className="pager">
+          <Button variant="secondary" onClick={() => setLimit(limit + 10)}>Show 10 more</Button>
+        </div>
       )}
     </Card>
   )

@@ -52,14 +52,37 @@ function emitPracticeChange() {
   listeners.forEach((l) => l())
 }
 
+/** Doctors from real accounts first, then any extra names saved in settings. No duplicates, any case. */
+export function mergeClinicians(fromAccounts: string[], saved: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of [...fromAccounts, ...saved]) {
+    const name = String(raw ?? "").trim()
+    const key = name.toLowerCase()
+    if (name && !seen.has(key)) {
+      seen.add(key)
+      out.push(name)
+    }
+  }
+  return out
+}
+
 export async function refreshPractice() {
   const { data } = await supabase.from("practice_settings").select("data").limit(1)
   const row = Array.isArray(data) ? data[0] : null
   if (row?.data && typeof row.data === "object") {
     const next = row.data as Partial<PracticeSettings>
     settings = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...(next.hours ?? {}) } }
-    emitPracticeChange()
   }
+  // Every active dentist and hygienist account is a bookable doctor, with no list to maintain.
+  try {
+    const accounts = await supabase.rpc("clinician_directory", {})
+    const names = (Array.isArray(accounts) ? accounts : (accounts as any)?.data ?? []).map((r: any) => r?.name)
+    settings = { ...settings, clinicians: mergeClinicians(names, settings.clinicians) }
+  } catch {
+    /* the saved list still works */
+  }
+  emitPracticeChange()
 }
 
 export async function savePractice(next: PracticeSettings) {
