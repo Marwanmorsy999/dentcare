@@ -145,6 +145,36 @@ account. The code and local template are committed; do not regard hosted email
 delivery as verified until the above project-level settings and a real inbox
 test pass.
 
+## Enrich patients that already exist in the demo register
+
+The original `supabase/seed_demo_clinic.sql` creates a small starter cohort. To
+fill the **existing demo patients already in the database** instead of adding
+more patient names, run `supabase/enrich_existing_demo_patients.sql` in the
+DentCare demo/staging Supabase SQL Editor after migrations and after deploying
+the bundled X-ray assets.
+
+The enrichment script targets only rows marked `populated = true`, plus
+unmistakable legacy demo IDs/slugs/emails/registration labels. It first prints
+the number of demo patients it will enrich and the number of ordinary patient
+rows it will protect. It never creates patient rows, renames patients, or
+overwrites existing notes, history, diagnoses, charts, images, plans or
+appointments.
+
+For each eligible existing demo patient it adds missing synthetic medical
+history, a dental chart example, demo-only vital signs and a diagnosis example
+marked **under review**, two SOAP-style timeline notes, a completed historic
+appointment, a sample missed appointment for every fifth patient, a blank
+draft treatment-plan placeholder, two shared synthetic imaging assets, and
+matching imaging-investigation entries. The imaging assets are generic visual
+examples shared across demo records; they are not the patient's own X-rays and
+must never be used for diagnosis. The patient profile/register visibly marks
+the entire cohort as synthetic demonstration records.
+
+This script is idempotent: stable demo IDs and conflict handling prevent a
+second run from duplicating its own notes, visits, plans, charts or images.
+Rows outside the demo markers are left untouched. It deliberately does not
+invent prescriptions, real diagnoses or patient-reported medical histories.
+
 ## Synthetic demonstration clinic
 
 For a demo/staging Supabase project only, run
