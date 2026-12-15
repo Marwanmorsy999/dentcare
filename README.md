@@ -54,10 +54,73 @@ supabase functions deploy manage-staff
 ```
 
 Every file in `supabase/migrations` is applied to the configured DentCare project
-(the latest is `20261204101835_link_patient_accounts_only_when_email_confirmed`), and the
-Edge Function in `supabase/functions/manage-staff` is deployed with JWT
-verification enabled. Client roles hold only select/insert/update/delete on
-public tables (no TRUNCATE, TRIGGER or REFERENCES).
+(the latest account-provisioning migration is
+`20261215100000_patient_portal_self_provisioning`), and the Edge Function in
+`supabase/functions/manage-staff` is deployed with JWT verification enabled.
+Client roles hold only the required table privileges on public tables (no
+TRUNCATE, TRIGGER or REFERENCES).
+
+
+## Patient sign-up and Google OAuth
+
+Public registration creates patient accounts only. The database trigger creates
+a `user_profiles` row with the `patient` role. On the first verified sign-in,
+`ensure_patient_portal_record()` links an existing non-demo patient record by
+verified email or creates a minimal self-owned patient profile. Staff roles
+remain invitation-only through the administrator's Manage Users workflow.
+
+To enable Google sign-in on a hosted project:
+
+1. Create a Google OAuth Web application in Google Cloud. Add the deployed app
+   origin (and `http://localhost:8443` for local development) under Authorized
+   JavaScript origins.
+2. Add the Supabase project's Auth callback URL
+   (`https://<project-ref>.supabase.co/auth/v1/callback`) under Authorized
+   redirect URIs in Google Cloud.
+3. In Supabase Dashboard → Authentication → Sign In / Providers → Google,
+   enable Google and enter the Web Client ID and Client Secret.
+4. In Supabase Dashboard → Authentication → URL Configuration, add the deployed
+   app's `/auth/callback` URL to the Redirect URLs allow list. Local callback
+   URLs are listed in `supabase/config.toml`.
+5. Keep the Google Client Secret in Supabase only. It must never be placed in
+   `VITE_*` variables or committed to the repository.
+
+DentCare uses an authorization-code + PKCE callback and stores the resulting
+Supabase session according to the user's "Keep me signed in" choice. New Google
+accounts receive the same patient-only role as email/password registrations.
+
+## Auth caching and rate limits
+
+Session reads are cache-first: a valid session is read from memory/browser
+storage and does not call `/auth/v1/user` on every page or data refresh.
+Server-side identity verification happens during explicit sign-in, and token
+refresh is attempted only near expiry. Concurrent refreshes are shared.
+Repeated password-reset clicks are blocked while a request is pending or has
+already succeeded, and HTTP 429 responses are shown with a wait message instead
+of being retried in a loop.
+
+This removes unnecessary Auth traffic from the application, but Supabase still
+enforces project and IP limits. The built-in email sender is limited to 2 emails
+per hour; production signup confirmation and password reset should use custom
+SMTP or a Send Email hook. The default combined sign-up/sign-in bucket is 30
+requests per 5 minutes per IP and can be changed in Supabase Auth rate-limit
+settings. See the
+[Supabase Auth rate-limits guide](https://supabase.com/docs/guides/auth/rate-limits).
+
+## Synthetic demonstration clinic
+
+For a demo/staging Supabase project only, run
+`supabase/seed_demo_clinic.sql` in the SQL Editor after applying migrations.
+It adds fictional patients, appointment activity, clinical-note examples,
+diagnoses, vital signs, referrals, investigations, prescriptions, treatment
+plans, invoices, payments, and demo imaging metadata. It never creates Auth
+users and does not overwrite existing practice settings.
+
+Every seeded patient is marked `populated = true` and shown in the UI as
+synthetic demo data. Bundled radiographs are computer-generated demonstration
+images, not patient X-rays and not for diagnosis. The seed is intentionally
+kept outside the migrations folder so it is not applied automatically to a
+live clinical database.
 
 ## First administrator bootstrap
 
