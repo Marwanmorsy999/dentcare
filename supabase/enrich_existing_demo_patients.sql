@@ -60,7 +60,15 @@ begin
     'Enriching % existing demo patients. % non-demo patient rows are protected and will not be changed.',
     demo_count, protected_count;
 end;
-$$;
+$;
+
+-- Mark recognizable legacy sample rows so the patient register and profile
+-- show the application's SYNTHETIC DEMONSTRATION RECORD warning.
+update public.patients p
+   set populated = true
+  from dentcare_demo_enrichment_roster r
+ where p.slug = r.slug
+   and p.populated is distinct from true;
 
 -- 1. Medical history placeholder. It is intentionally explicit that this is
 -- synthetic and not patient-reported. Existing medical data is never replaced.
@@ -276,35 +284,42 @@ where not exists (
 )
 on conflict (patient_slug) do nothing;
 
--- 7. Attach one existing bundled synthetic bitewing image to each demo patient's
--- imaging gallery. The storage path is unique per patient, but the binary asset is
--- shared and prominently identified as a generic, non-patient-specific example.
+-- 7. Two synthetic radiology assets per demo patient: a posterior bitewing and
+-- a four-view bitewing/periapical/panoramic demonstration sheet. Both binaries
+-- are shared UI examples, NOT patient-specific images or diagnostic evidence.
 insert into public.patient_images (
   id, patient_slug, storage_path, original_name, mime_type, file_size
 )
 select
-  'DEMO-BULK-IMG-' || substr(md5(r.slug), 1, 12),
+  'DEMO-BULK-IMG-BW-' || substr(md5(r.slug), 1, 12),
   r.slug,
   'demo-static/' || r.slug || '/demo-bitewing-posterior.webp',
-  'SYNTHETIC DEMO ONLY — shared bitewing UI sample (not this patient''s X-ray).webp',
+  'SYNTHETIC DEMO ONLY — shared posterior bitewing UI sample (not this patient''s X-ray).webp',
   'image/webp',
   14320
 from dentcare_demo_enrichment_roster r
-where not exists (
-  select 1 from public.patient_images existing
-   where existing.patient_slug = r.slug
-     and existing.storage_path like 'demo-static/%'
-)
 on conflict do nothing;
 
--- 8. Pair that gallery example with a completed imaging-request entry so the
--- Investigations panel and Imaging gallery are connected in the sample workflow.
+insert into public.patient_images (
+  id, patient_slug, storage_path, original_name, mime_type, file_size
+)
+select
+  'DEMO-BULK-IMG-4V-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  'demo-static/' || r.slug || '/demo-radiology-study.webp',
+  'SYNTHETIC DEMO ONLY — shared four-view radiology study (not this patient''s X-ray).webp',
+  'image/webp',
+  11218
+from dentcare_demo_enrichment_roster r
+on conflict do nothing;
+
+-- 8. Record the two generic synthetic imaging examples in Investigations.
 insert into public.patient_investigations (
   id, patient_slug, kind, name, site, reason, urgency, status,
   result, resulted_at, resulted_by, requested_by, created_at
 )
 select
-  'DEMO-BULK-INV-' || substr(md5(r.slug), 1, 12),
+  'DEMO-BULK-INV-BW-' || substr(md5(r.slug), 1, 12),
   r.slug,
   'radiograph',
   'SYNTHETIC DEMONSTRATION — posterior bitewing example',
@@ -318,11 +333,27 @@ select
   'DentCare demo dataset',
   now() - make_interval(days => 5 + r.ordinal)
 from dentcare_demo_enrichment_roster r
-where not exists (
-  select 1 from public.patient_investigations existing
-   where existing.patient_slug = r.slug
-     and existing.kind = 'radiograph'
+on conflict (id) do nothing;
+
+insert into public.patient_investigations (
+  id, patient_slug, kind, name, site, reason, urgency, status,
+  result, resulted_at, resulted_by, requested_by, created_at
 )
+select
+  'DEMO-BULK-INV-4V-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  'radiograph',
+  'SYNTHETIC DEMONSTRATION — four-view radiology study example',
+  'Bitewing, molar periapical, anterior periapical and panoramic · generic sheet',
+  'Populate the imaging workflow with a multi-view sample.',
+  'routine',
+  'completed',
+  'Shared four-view synthetic UI sample only. It was not acquired from this patient, has not been interpreted, and is not for diagnosis.',
+  now() - make_interval(days => 4 + r.ordinal),
+  'DentCare demo dataset',
+  'DentCare demo dataset',
+  now() - make_interval(days => 4 + r.ordinal)
+from dentcare_demo_enrichment_roster r
 on conflict (id) do nothing;
 
 do $$
