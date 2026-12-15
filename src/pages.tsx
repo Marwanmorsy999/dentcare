@@ -3990,7 +3990,7 @@ export function RegisterAccount() {
           {success ? (
             <>
               <Notice tone="success">
-                Supabase accepted your account request for <strong>{form.email}</strong>. Check that inbox for the single-use confirmation link and open it before signing in. Your patient account stays pending until Supabase verifies it. Delivery requires working SMTP on the clinic's Supabase project.
+                Supabase accepted your signup request for <strong>{form.email}</strong>. If this is a new account, check that inbox for the single-use confirmation link and open it before signing in. If you already have an account, sign in instead. New patient accounts stay pending until Supabase verifies the email. Delivery requires working SMTP on the clinic's Supabase project.
               </Notice>
               {error && <Notice tone="danger">{error}</Notice>}
               <Button type="button" variant="secondary" className="wide" disabled={resending || resendSent} onClick={() => void resendConfirmation()}>
