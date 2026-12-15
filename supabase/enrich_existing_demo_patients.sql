@@ -205,7 +205,7 @@ select
   (
     select problem.id from public.patient_problems problem
      where problem.patient_slug = r.slug
-     order by problem.created_at desc
+       and problem.id = 'DEMO-BULK-PROB-' || substr(md5(r.slug), 1, 12)
      limit 1
   )
 from dentcare_demo_enrichment_roster r
