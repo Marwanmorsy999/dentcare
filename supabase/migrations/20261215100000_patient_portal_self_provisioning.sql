@@ -17,7 +17,13 @@ begin
   );
 
   insert into public.user_profiles (id, email, display_name, role, account_status)
-  values (new.id, lower(new.email), resolved_name, 'patient', 'active')
+  values (
+    new.id,
+    lower(new.email),
+    resolved_name,
+    'patient',
+    case when new.email_confirmed_at is not null then 'active' else 'pending' end
+  )
   on conflict (id) do update
     set email = excluded.email,
         display_name = case
@@ -172,6 +178,13 @@ set search_path = ''
 as $$
 begin
   if old.email_confirmed_at is null and new.email_confirmed_at is not null then
+    update public.user_profiles
+       set account_status = 'active',
+           email = lower(new.email),
+           updated_at = now()
+     where id = new.id
+       and account_status = 'pending';
+
     update public.patients
        set portal_user_id = new.id
      where lower(email) = lower(new.email)
