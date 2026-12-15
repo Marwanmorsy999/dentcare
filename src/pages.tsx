@@ -562,11 +562,17 @@ export function Dashboard() {
 
   // A dentist sees their own schedule when their name is on the practice's clinician list.
   const myClinician = role === "dentist" ? practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase()) : undefined
-  const todays = list
-    .filter((a) => a.date === today && (a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Completed"))
-    .filter((a) => !myClinician || a.clinician === myClinician)
+  const currentDayAppointments = list
+    .filter((a) => a.date === today)
+    .filter((a) => !["Requested", "Declined", "Cancelled"].includes(a.status))
     .sort((a, b) => a.time.localeCompare(b.time))
-  const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
+  const todays = currentDayAppointments
+    .filter((a) => !myClinician || a.clinician === myClinician)
+  const todayPatientCount = new Set(
+    currentDayAppointments.map((a) => a.patientSlug || a.patientName.trim().toLowerCase()).filter(Boolean),
+  ).size
+  const missedToday = currentDayAppointments.filter((a) => a.status === "No-show")
+  const nextToday = todays.find((a) => a.status !== "Completed" && a.status !== "No-show" && a.time >= hm)
   const pending = requestsOf(list)
   const billing = useBilling()
   useBillingSync()
@@ -636,13 +642,23 @@ export function Dashboard() {
         </Notice>
       )}
       <div className="stats-grid">
-        <StatCard
-          icon={Users}
-          value={String(patients.length)}
-          label="Registered patients"
-          hint={`${patients.filter((p) => p.status === "Active").length} active`}
-          tone="blue"
-        />
+        {role === "receptionist" ? (
+          <StatCard
+            icon={Users}
+            value={String(todayPatientCount)}
+            label="Patients today"
+            hint={`${missedToday.length} missed appointment${missedToday.length === 1 ? "" : "s"}`}
+            tone="blue"
+          />
+        ) : (
+          <StatCard
+            icon={Users}
+            value={String(patients.length)}
+            label="Registered patients"
+            hint={`${patients.filter((p) => p.status === "Active").length} active`}
+            tone="blue"
+          />
+        )}
         <StatCard
           icon={CalendarDays}
           value={String(todays.length)}
@@ -689,18 +705,52 @@ export function Dashboard() {
               <span>Book appointment</span>
               <ChevronRight />
             </Link>
-            <Link to="/treatment-plans/new">
-              <FileText />
-              <span>Create treatment plan</span>
-              <ChevronRight />
-            </Link>
-            <Link to="/imaging">
-              <ImageIcon />
-              <span>Open imaging</span>
-              <ChevronRight />
-            </Link>
+            {role !== "receptionist" && (
+              <>
+                <Link to="/treatment-plans/new">
+                  <FileText />
+                  <span>Create treatment plan</span>
+                  <ChevronRight />
+                </Link>
+                <Link to="/imaging">
+                  <ImageIcon />
+                  <span>Open imaging</span>
+                  <ChevronRight />
+                </Link>
+              </>
+            )}
           </div>
         </Card>
+        {role === "receptionist" && (
+          <Card>
+            <SectionHead title="Missed appointments today" action="View schedule" actionTo="/appointments" />
+            {missedToday.length === 0 ? (
+              <Notice tone="info">No missed appointments today.</Notice>
+            ) : (
+              <div className="stack">
+                {missedToday.map((appointment) => {
+                  const patient = appointment.patientSlug
+                    ? findPatient(appointment.patientSlug)
+                    : patients.find((item) => item.name.toLowerCase() === appointment.patientName.toLowerCase())
+                  return (
+                    <Link
+                      className="prep-row"
+                      key={appointment.id}
+                      to={patient ? `/patients/${patient.slug}` : "/appointments"}
+                    >
+                      <time>{appointment.time}</time>
+                      <strong>{appointment.patientName}</strong>
+                      <span className="prep-flags">
+                        <Badge tone="red">No-show</Badge>
+                        <small>{appointment.reason}</small>
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </Card>
+        )}
         <Card>
           <SectionHead title="Waiting on reception" action="Manage" actionTo="/appointments" />
           <div className="follow">
@@ -760,7 +810,7 @@ export function Dashboard() {
             ))}
           </div>
         </Card>
-        {recallList.length > 0 && (
+        {role !== "receptionist" && recallList.length > 0 && (
           <Card>
             <SectionHead title="Recall due" action={`${recallList.length} patient${recallList.length === 1 ? "" : "s"}`} />
             {recallList.slice(0, 5).map((p) => (
