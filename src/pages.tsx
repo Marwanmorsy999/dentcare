@@ -341,6 +341,7 @@ export function Login() {
   const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [resetSent, setResetSent] = useState(false)
+  const [resetSubmitting, setResetSubmitting] = useState(false)
   const [authError, setAuthError] = useState("")
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -367,17 +368,20 @@ export function Login() {
     }
   }
   async function requestPasswordReset() {
+    if (resetSubmitting || resetSent) return
     setAuthError("")
-    setResetSent(false)
     if (!email.trim()) {
       setAuthError("Enter your email address first.")
       return
     }
+    setResetSubmitting(true)
     try {
       await supabase.auth.resetPasswordForEmail(email.trim())
       setResetSent(true)
     } catch (err: any) {
       setAuthError(formatAuthError(err, "Could not send password reset instructions."))
+    } finally {
+      setResetSubmitting(false)
     }
   }
   return (
@@ -449,7 +453,7 @@ export function Login() {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setResetSent(false) }}
               />
             </span>
           </label>
@@ -479,8 +483,9 @@ export function Login() {
               type="button"
               className="text-link"
               onClick={requestPasswordReset}
+              disabled={resetSubmitting || resetSent}
             >
-              Forgot password?
+              {resetSubmitting ? "Sending…" : resetSent ? "Email sent" : "Forgot password?"}
             </button>
           </div>
           {authError && <Notice tone="danger">{authError}</Notice>}
@@ -3840,7 +3845,7 @@ export function RegisterAccount() {
     setSubmitting(true)
     try {
       const created = await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim(), true)
-      if (created?.access_token) {
+      if (created?.access_token && created?.user?.email_confirmed_at) {
         navigate(await finishSignIn(), { replace: true })
         return
       }
@@ -3916,7 +3921,7 @@ export function RegisterAccount() {
           </p>
           {success ? (
             <Notice tone="success">
-              Your patient account has been created. Complete any email confirmation requested by the practice, then sign in. Staff roles cannot be self-assigned.
+              Your patient account has been created. Check your inbox if email confirmation is required, then sign in to open your patient portal. Staff roles are invitation-only.
             </Notice>
           ) : (
             <>
