@@ -94,7 +94,19 @@ insert into public.appointments (
   ('DEMO-APT-010','demo-youssef-kamel','Youssef Kamel','Dr. Omar Farid',current_date + 1,'10:30',45,'Periodontal reassessment','Scheduled','Hygiene room','Review periodontal status and confirm current medication.','staff',now() - interval '50 minutes'),
   ('DEMO-APT-011','demo-maya-ibrahim','Maya Ibrahim','Dr. Mariam Saad',current_date + 2,'11:00',30,'Examination','Scheduled','Surgery 2','New patient examination and treatment discussion.','staff',now() - interval '30 minutes'),
   ('DEMO-APT-012','demo-laila-ramy','Laila Ramy','Dr. Ahmed Hassan',current_date + 3,'13:00',30,'Restoration','Requested','Surgery 1','Patient requested a restoration appointment.','patient',now() - interval '10 minutes'),
-  ('DEMO-APT-013','demo-karim-saad','Karim Saad','Dr. Omar Farid',current_date + 4,'10:00',45,'Consultation','Confirmed','Hygiene room','Review medical history and discuss a preventive care plan.','staff',now());
+  ('DEMO-APT-013','demo-karim-saad','Karim Saad','Dr. Omar Farid',current_date + 4,'10:00',45,'Consultation','Confirmed','Hygiene room','Review medical history and discuss a preventive care plan.','staff',now())
+on conflict (id) do update set
+  patient_slug = excluded.patient_slug,
+  patient_name = excluded.patient_name,
+  clinician = excluded.clinician,
+  date = excluded.date,
+  time = excluded.time,
+  duration = excluded.duration,
+  reason = excluded.reason,
+  status = excluded.status,
+  location = excluded.location,
+  notes = excluded.notes,
+  source = excluded.source;
 
 insert into public.patient_problems (id, patient_slug, number, title, status, onset_date)
 values
