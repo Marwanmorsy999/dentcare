@@ -196,6 +196,7 @@ async function googleCodeChallenge(verifier: string) {
 
 export const auth = {
   async signUp(email: string, password: string, displayName = "", remember = true) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
     const redirectTo = `${window.location.origin}/auth/confirm`
     const signupPath = new URL(`${SUPABASE_URL}/auth/v1/signup`)
     signupPath.searchParams.set("redirect_to", redirectTo)
@@ -209,6 +210,7 @@ export const auth = {
     return data
   },
   async resendSignupConfirmation(email: string) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
     const redirectTo = `${window.location.origin}/auth/confirm`
     return request<any>("/auth/v1/resend", {
       method: "POST",
@@ -220,6 +222,7 @@ export const auth = {
     })
   },
   async verifyEmailToken(tokenHash: string) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
     if (!tokenHash.trim()) throw new Error("The confirmation link is missing its verification token.")
     const data = await request<any>("/auth/v1/verify", {
       method: "POST",
