@@ -141,11 +141,12 @@ describe("signed-in session storage", () => {
   })
 
   it("keeps using the same place when the token is refreshed", async () => {
-    const supabase = await client()
-    await supabase.auth.signInWithPassword("x@y.z", "pw", true)
     const expired = { ...token, expires_at: 1 }
     localStorage.setItem(KEY, JSON.stringify(expired))
+    const supabase = await client()
+
     const session = await supabase.auth.getSession()
+
     expect(session?.access_token).toBe("a2")
     expect(localStorage.getItem(KEY)).toContain("a2")
     expect(sessionStorage.getItem(KEY)).toBeNull()
