@@ -54,7 +54,7 @@ import {
   SelectField,
 } from "./components/ui"
 import { useTheme } from "./app/theme"
-import { fetchAll, supabase } from "./lib/supabase"
+import { fetchAll, formatAuthError, supabase } from "./lib/supabase"
 import { ManageAppointmentView, TodaySchedule, clinicianNames } from "./features/appointments"
 import {
   REASONS,
@@ -104,7 +104,7 @@ import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./f
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
 import { drugInfo } from "./app/reference"
-import { enterAsRole, signInAndRoute } from "./app/session"
+import { enterAsRole, finishSignIn, signInAndRoute } from "./app/session"
 import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
@@ -339,15 +339,26 @@ export function Login() {
   const [authError, setAuthError] = useState("")
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [googleSubmitting, setGoogleSubmitting] = useState(false)
   async function logIn(emailArg = email, passwordArg = password, asRole?: string) {
     setAuthError("")
     setSubmitting(true)
     try {
       navigate(asRole ? await enterAsRole(asRole) : await signInAndRoute(emailArg, passwordArg, remember))
     } catch (err: any) {
-      setAuthError(err?.message || "Sign in failed.")
+      setAuthError(formatAuthError(err, "Sign in failed."))
     } finally {
       setSubmitting(false)
+    }
+  }
+  async function googleLogIn() {
+    setAuthError("")
+    setGoogleSubmitting(true)
+    try {
+      await supabase.auth.signInWithOAuthGoogle(remember)
+    } catch (error) {
+      setAuthError(formatAuthError(error, "Google sign-in could not be started."))
+      setGoogleSubmitting(false)
     }
   }
   async function requestPasswordReset() {
@@ -361,7 +372,7 @@ export function Login() {
       await supabase.auth.resetPasswordForEmail(email.trim())
       setResetSent(true)
     } catch (err: any) {
-      setAuthError(err?.message || "Could not send password reset instructions.")
+      setAuthError(formatAuthError(err, "Could not send password reset instructions."))
     }
   }
   return (
@@ -468,8 +479,12 @@ export function Login() {
             </button>
           </div>
           {authError && <Notice tone="danger">{authError}</Notice>}
-          <Button type="submit" className="wide" disabled={submitting}>
+          <Button type="submit" className="wide" disabled={submitting || googleSubmitting}>
             {submitting ? "Signing in…" : "Log in"} <ArrowRight size={17} />
+          </Button>
+          <div className="auth-divider"><span>or</span></div>
+          <Button type="button" variant="secondary" className="wide" disabled={submitting || googleSubmitting} onClick={() => void googleLogIn()}>
+            <strong aria-hidden="true">G</strong> {googleSubmitting ? "Opening Google…" : "Continue with Google"}
           </Button>
           <p className="secure-line">
             <ShieldCheck size={15} /> Authorized staff and patients only
@@ -3773,6 +3788,7 @@ export function Prescriptions() {
 
 export function RegisterAccount() {
   const { isDark, toggleTheme } = useTheme()
+  const navigate = useNavigate()
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -3781,6 +3797,7 @@ export function RegisterAccount() {
   const [error, setError] = useState("")
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [googleSubmitting, setGoogleSubmitting] = useState(false)
 
   function setField(key: keyof typeof form) {
     return (value: string) => setForm((prev) => ({ ...prev, [key]: value }))
@@ -3802,10 +3819,14 @@ export function RegisterAccount() {
     }
     setSubmitting(true)
     try {
-      await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim())
+      const created = await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim(), true)
+      if (created?.access_token) {
+        navigate(await finishSignIn(), { replace: true })
+        return
+      }
       setSuccess(true)
     } catch (err: any) {
-      setError(err?.message || "Registration failed.")
+      setError(formatAuthError(err, "Registration failed."))
     } finally {
       setSubmitting(false)
     }
@@ -3900,10 +3921,30 @@ export function RegisterAccount() {
                 onChange={(e) => setField("password")(e.target.value)}
                 placeholder="At least 10 characters"
               />
-              <Button type="submit" className="wide" disabled={submitting}>
+              <Button type="submit" className="wide" disabled={submitting || googleSubmitting}>
                 <Check size={16} />{" "}
                 {submitting ? "Creating..." : "Create account"}
               </Button>
+              <div className="auth-divider"><span>or</span></div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="wide"
+                disabled={submitting || googleSubmitting}
+                onClick={async () => {
+                  setError("")
+                  setGoogleSubmitting(true)
+                  try {
+                    await supabase.auth.signInWithOAuthGoogle(true)
+                  } catch (cause) {
+                    setError(formatAuthError(cause, "Google sign-up could not be started."))
+                    setGoogleSubmitting(false)
+                  }
+                }}
+              >
+                <strong aria-hidden="true">G</strong> {googleSubmitting ? "Opening Google…" : "Continue with Google"}
+              </Button>
+              <small className="secure-line">New Google accounts start as patient accounts. Staff access remains invitation-only.</small>
             </>
           )}
         </form>
