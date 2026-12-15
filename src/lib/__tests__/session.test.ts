@@ -5,9 +5,19 @@ const token = { access_token: "a1", refresh_token: "r1", expires_in: 3600, user:
 
 function fakeFetch() {
   return vi.fn(async (url: string) => {
-    const body = String(url).includes("/auth/v1/token?grant_type=refresh_token")
+    const target = String(url)
+    const body = target.includes("/auth/v1/token?grant_type=refresh_token")
       ? { ...token, access_token: "a2", refresh_token: "r2" }
-      : String(url).includes("grant_type=password") ? token : {}
+      : target.includes("grant_type=password") ? token
+      : target.includes("/auth/v1/signup") ? {
+        user: { id: "u2", email: "new@example.com", email_confirmed_at: null },
+        identities: [{ id: "identity-2" }],
+      }
+      : target.includes("/auth/v1/verify") ? {
+        ...token,
+        user: { ...token.user, email_confirmed_at: "2026-12-15T12:00:00.000Z" },
+      }
+      : {}
     return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify(body) }
   })
 }
