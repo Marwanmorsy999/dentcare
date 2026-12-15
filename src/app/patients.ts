@@ -26,7 +26,7 @@ export type Patient = {
   registeredOn: string
   registeredBy: string
   portalUserId?: string
-  populated: boolean
+  populated?: boolean
   allergies: Allergy[]
   /** Conditions and current medicines, as saved (see decodeHistory). Empty when
    *  none is recorded, or when the signed-in role cannot read medical data. */
