@@ -161,3 +161,45 @@ $$;
 
 revoke all on function public.ensure_patient_portal_record() from public, anon;
 grant execute on function public.ensure_patient_portal_record() to authenticated;
+
+
+-- Keep sample patients permanently separate from identity auto-linking.
+create or replace function private.link_patient_on_email_confirmed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.email_confirmed_at is null and new.email_confirmed_at is not null then
+    update public.patients
+       set portal_user_id = new.id
+     where lower(email) = lower(new.email)
+       and populated = false
+       and portal_user_id is null;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function private.link_patient_account()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not new.populated and new.portal_user_id is null and new.email is not null and btrim(new.email) <> '' then
+    select u.id into new.portal_user_id
+      from auth.users u
+     where lower(u.email) = lower(new.email)
+       and u.email_confirmed_at is not null
+     order by u.created_at asc
+     limit 1;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.link_patient_on_email_confirmed() from public, anon, authenticated;
+revoke execute on function private.link_patient_account() from public, anon, authenticated;
