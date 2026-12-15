@@ -3873,6 +3873,8 @@ export function RegisterAccount() {
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [googleSubmitting, setGoogleSubmitting] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resendSent, setResendSent] = useState(false)
 
   function setField(key: keyof typeof form) {
     return (value: string) => setForm((prev) => ({ ...prev, [key]: value }))
@@ -3904,6 +3906,20 @@ export function RegisterAccount() {
       setError(formatAuthError(err, "Registration failed."))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function resendConfirmation() {
+    if (resending || resendSent || !form.email.trim()) return
+    setError("")
+    setResending(true)
+    try {
+      await supabase.auth.resendSignupConfirmation(form.email.trim())
+      setResendSent(true)
+    } catch (cause) {
+      setError(formatAuthError(cause, "The confirmation email could not be resent."))
+    } finally {
+      setResending(false)
     }
   }
 
@@ -3970,9 +3986,19 @@ export function RegisterAccount() {
             Create a patient account. Staff access is provisioned only by an administrator.
           </p>
           {success ? (
-            <Notice tone="success">
-              Your patient account has been created. Check your inbox if email confirmation is required, then sign in to open your patient portal. Staff roles are invitation-only.
-            </Notice>
+            <>
+              <Notice tone="success">
+                Your account request is saved. We sent a real confirmation link to <strong>{form.email}</strong>. Open that email and confirm your address before signing in. Your patient account stays pending until Supabase verifies it.
+              </Notice>
+              {error && <Notice tone="danger">{error}</Notice>}
+              <Button type="button" variant="secondary" className="wide" disabled={resending || resendSent} onClick={() => void resendConfirmation()}>
+                {resending ? "Sending confirmation…" : resendSent ? "Confirmation email resent" : "Resend confirmation email"}
+              </Button>
+              <p className="secure-line">Check your spam folder. Staff access is granted only by an administrator.</p>
+              <p style={{ textAlign: "center", marginTop: 12, fontSize: 12.5 }}>
+                Already confirmed? <Link to="/login" className="text-link">Sign in</Link>
+              </p>
+            </>
           ) : (
             <>
               {error && <Notice tone="danger">{error}</Notice>}
