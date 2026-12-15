@@ -14,7 +14,7 @@
         Your account will remain pending until you complete this step.
       </p>
       <p style="margin:0 0 26px;">
-        <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
+        <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email"
            style="display:inline-block;padding:13px 22px;border-radius:9px;background:#176b67;color:#ffffff;text-decoration:none;font-weight:700;">
           Confirm my email
         </a>
