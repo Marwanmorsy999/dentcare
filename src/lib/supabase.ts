@@ -196,12 +196,41 @@ async function googleCodeChallenge(verifier: string) {
 
 export const auth = {
   async signUp(email: string, password: string, displayName = "", remember = true) {
-    const data = await request<any>("/auth/v1/signup", {
+    const redirectTo = `${window.location.origin}/auth/confirm`
+    const signupPath = new URL(`${SUPABASE_URL}/auth/v1/signup`)
+    signupPath.searchParams.set("redirect_to", redirectTo)
+    const data = await request<any>(signupPath.pathname + signupPath.search, {
       method: "POST",
       body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { display_name: displayName.trim() } }),
     })
-    if (data?.access_token) writeSession(normalizeSession(data), remember)
+    // With Confirm Email enabled Supabase returns a user but no session until the
+    // recipient redeems the real confirmation token. Never treat this as signed in.
+    if (data?.access_token && data?.user?.email_confirmed_at) writeSession(normalizeSession(data), remember)
     return data
+  },
+  async resendSignupConfirmation(email: string) {
+    const redirectTo = `${window.location.origin}/auth/confirm`
+    return request<any>("/auth/v1/resend", {
+      method: "POST",
+      body: JSON.stringify({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+        options: { emailRedirectTo: redirectTo },
+      }),
+    })
+  },
+  async verifyEmailToken(tokenHash: string) {
+    if (!tokenHash.trim()) throw new Error("The confirmation link is missing its verification token.")
+    const data = await request<any>("/auth/v1/verify", {
+      method: "POST",
+      body: JSON.stringify({ type: "email", token_hash: tokenHash }),
+    })
+    if (!data?.access_token || !data?.refresh_token || !data?.user?.email_confirmed_at) {
+      throw new Error("Supabase did not return a confirmed account session. Request a new confirmation email.")
+    }
+    writeSession(normalizeSession(data), true)
+    window.history.replaceState({}, document.title, "/auth/confirm")
+    return readSession()
   },
   async signInWithPassword(email: string, password: string, remember = true) {
     const data = await request<any>("/auth/v1/token?grant_type=password", {
