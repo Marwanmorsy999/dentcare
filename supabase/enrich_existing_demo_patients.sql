@@ -380,7 +380,7 @@ select
   'demo-static/' || r.slug || '/demo-radiology-study.webp',
   'SYNTHETIC DEMO ONLY — shared four-view radiology study (not this patient''s X-ray).webp',
   'image/webp',
-  11217
+  7380
 from dentcare_demo_enrichment_roster r
 on conflict do nothing;
 
