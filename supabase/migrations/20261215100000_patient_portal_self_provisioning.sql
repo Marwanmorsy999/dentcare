@@ -185,15 +185,22 @@ begin
      where id = new.id
        and account_status = 'pending';
 
-    update public.patients
-       set portal_user_id = new.id
-     where lower(email) = lower(new.email)
-       and populated = false
-       and portal_user_id is null;
+    -- A patient account may claim its own matching patient record. Staff
+    -- invitations must never claim patient records merely because emails match.
+    if exists (
+      select 1 from public.user_profiles p
+       where p.id = new.id and p.role = 'patient'
+    ) then
+      update public.patients
+         set portal_user_id = new.id
+       where lower(email) = lower(new.email)
+         and populated = false
+         and portal_user_id is null;
+    end if;
   end if;
   return new;
 end;
-$$;
+$;
 
 create or replace function private.link_patient_account()
 returns trigger
@@ -207,6 +214,10 @@ begin
       from auth.users u
      where lower(u.email) = lower(new.email)
        and u.email_confirmed_at is not null
+       and exists (
+         select 1 from public.user_profiles p
+          where p.id = u.id and p.role = 'patient'
+       )
      order by u.created_at asc
      limit 1;
   end if;
