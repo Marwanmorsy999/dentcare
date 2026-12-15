@@ -107,6 +107,44 @@ requests per 5 minutes per IP and can be changed in Supabase Auth rate-limit
 settings. See the
 [Supabase Auth rate-limits guide](https://supabase.com/docs/guides/auth/rate-limits).
 
+## Real email confirmation
+
+Email/password registration uses Supabase Auth's one-time `token_hash` confirmation
+flow. The app sends the recipient to `/auth/confirm`, redeems the token with
+Supabase, and creates the patient portal record only after Auth reports a
+confirmed email. New profiles remain `pending` until the Auth
+`email_confirmed_at` trigger activates them. Google OAuth accounts are
+activated only when Supabase marks the provider email as confirmed.
+
+For local Supabase, `supabase/config.toml` enables
+`[auth.email].enable_confirmations` and loads
+`supabase/templates/confirmation.html`. Run `supabase start` and inspect
+the confirmation message in the local mail catcher.
+
+For the hosted DentCare project, verify these settings in Supabase Dashboard:
+
+1. Authentication → Sign In / Providers → Email: keep **Confirm email** enabled.
+   Do not disable it to work around sending limits.
+2. Authentication → URL Configuration: set the Site URL to the deployed
+   DentCare origin and add `https://YOUR-DENTCARE-HOST/auth/confirm` and
+   `https://YOUR-DENTCARE-HOST/auth/callback` to Redirect URLs.
+3. Authentication → Email Templates → Confirm signup: paste the contents of
+   `supabase/templates/confirmation.html`.
+4. Authentication → SMTP Settings: configure custom SMTP with a verified sender.
+   Supabase's built-in sender is for development only: it only delivers to
+   authorized team addresses, has a low shared hourly limit, and has no delivery
+   SLA. A successful Auth API response does not prove a message reached an
+   arbitrary inbox.
+5. Test with a new email address that is not a project team member. Confirm
+   delivery, one-time token redemption, the pending-to-active profile transition,
+   and successful patient portal sign-in.
+
+The project currently cannot apply hosted Auth/SMTP settings automatically
+because its DentCare Supabase project is not available in the connected Supabase
+account. The code and local template are committed; do not regard hosted email
+delivery as verified until the above project-level settings and a real inbox
+test pass.
+
 ## Synthetic demonstration clinic
 
 For a demo/staging Supabase project only, run
