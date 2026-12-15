@@ -61,6 +61,8 @@ const adminPage = (name: PageName) => ({
 const HydrateFallback = () => null
 
 export const router = createBrowserRouter([
+  { path: "/auth/callback", HydrateFallback, lazy: async () => ({ Component: (await import("../components/AuthCallback")).default }) },
+  { path: "/auth/confirm", HydrateFallback, lazy: async () => ({ Component: (await import("../components/AuthConfirm")).default }) },
   { path: "/login", HydrateFallback, ...page("Login") },
   { path: "/register", HydrateFallback, ...page("RegisterAccount") },
   {

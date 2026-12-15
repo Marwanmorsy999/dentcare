@@ -54,7 +54,7 @@ import {
   SelectField,
 } from "./components/ui"
 import { useTheme } from "./app/theme"
-import { fetchAll, supabase } from "./lib/supabase"
+import { fetchAll, formatAuthError, supabase } from "./lib/supabase"
 import { ManageAppointmentView, TodaySchedule, clinicianNames } from "./features/appointments"
 import {
   REASONS,
@@ -104,7 +104,7 @@ import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./f
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
 import { drugInfo } from "./app/reference"
-import { enterAsRole, signInAndRoute } from "./app/session"
+import { enterAsRole, finishSignIn, signInAndRoute } from "./app/session"
 import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
@@ -216,6 +216,11 @@ function PatientHeader({
     : tabsFor(patient)
   return (
     <>
+      {patient.populated && (
+        <Notice tone="warning">
+          SYNTHETIC DEMONSTRATION RECORD — fictional patient details and generated radiographs. Not for diagnosis or clinical decisions.
+        </Notice>
+      )}
       <Card className="patient-strip">
         <div className="patient-id">
           <div className="avatar">{patient.initials}</div>
@@ -336,32 +341,47 @@ export function Login() {
   const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [resetSent, setResetSent] = useState(false)
+  const [resetSubmitting, setResetSubmitting] = useState(false)
   const [authError, setAuthError] = useState("")
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [googleSubmitting, setGoogleSubmitting] = useState(false)
   async function logIn(emailArg = email, passwordArg = password, asRole?: string) {
     setAuthError("")
     setSubmitting(true)
     try {
       navigate(asRole ? await enterAsRole(asRole) : await signInAndRoute(emailArg, passwordArg, remember))
     } catch (err: any) {
-      setAuthError(err?.message || "Sign in failed.")
+      setAuthError(formatAuthError(err, "Sign in failed."))
     } finally {
       setSubmitting(false)
     }
   }
-  async function requestPasswordReset() {
+  async function googleLogIn() {
     setAuthError("")
-    setResetSent(false)
+    setGoogleSubmitting(true)
+    try {
+      await supabase.auth.signInWithOAuthGoogle(remember)
+    } catch (error) {
+      setAuthError(formatAuthError(error, "Google sign-in could not be started."))
+      setGoogleSubmitting(false)
+    }
+  }
+  async function requestPasswordReset() {
+    if (resetSubmitting || resetSent) return
+    setAuthError("")
     if (!email.trim()) {
       setAuthError("Enter your email address first.")
       return
     }
+    setResetSubmitting(true)
     try {
       await supabase.auth.resetPasswordForEmail(email.trim())
       setResetSent(true)
     } catch (err: any) {
-      setAuthError(err?.message || "Could not send password reset instructions.")
+      setAuthError(formatAuthError(err, "Could not send password reset instructions."))
+    } finally {
+      setResetSubmitting(false)
     }
   }
   return (
@@ -433,7 +453,7 @@ export function Login() {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setResetSent(false) }}
               />
             </span>
           </label>
@@ -463,13 +483,18 @@ export function Login() {
               type="button"
               className="text-link"
               onClick={requestPasswordReset}
+              disabled={resetSubmitting || resetSent}
             >
-              Forgot password?
+              {resetSubmitting ? "Sending…" : resetSent ? "Email sent" : "Forgot password?"}
             </button>
           </div>
           {authError && <Notice tone="danger">{authError}</Notice>}
-          <Button type="submit" className="wide" disabled={submitting}>
+          <Button type="submit" className="wide" disabled={submitting || googleSubmitting}>
             {submitting ? "Signing in…" : "Log in"} <ArrowRight size={17} />
+          </Button>
+          <div className="auth-divider"><span>or</span></div>
+          <Button type="button" variant="secondary" className="wide" disabled={submitting || googleSubmitting} onClick={() => void googleLogIn()}>
+            <strong aria-hidden="true">G</strong> {googleSubmitting ? "Opening Google…" : "Continue with Google"}
           </Button>
           <p className="secure-line">
             <ShieldCheck size={15} /> Authorized staff and patients only
@@ -537,11 +562,17 @@ export function Dashboard() {
 
   // A dentist sees their own schedule when their name is on the practice's clinician list.
   const myClinician = role === "dentist" ? practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase()) : undefined
-  const todays = list
-    .filter((a) => a.date === today && (a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Completed"))
-    .filter((a) => !myClinician || a.clinician === myClinician)
+  const currentDayAppointments = list
+    .filter((a) => a.date === today)
+    .filter((a) => !["Requested", "Declined", "Cancelled"].includes(a.status))
     .sort((a, b) => a.time.localeCompare(b.time))
-  const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
+  const todays = currentDayAppointments
+    .filter((a) => !myClinician || a.clinician === myClinician)
+  const todayPatientCount = new Set(
+    currentDayAppointments.map((a) => a.patientSlug || a.patientName.trim().toLowerCase()).filter(Boolean),
+  ).size
+  const missedToday = currentDayAppointments.filter((a) => a.status === "No-show")
+  const nextToday = todays.find((a) => a.status !== "Completed" && a.status !== "No-show" && a.time >= hm)
   const pending = requestsOf(list)
   const billing = useBilling()
   useBillingSync()
@@ -605,14 +636,29 @@ export function Dashboard() {
           }
         />
       </div>
+      {patients.some((p) => p.populated) && (
+        <Notice tone="warning">
+          Demonstration dataset loaded. All records marked SYNTHETIC DEMO are fictional and must be removed before using this workspace for live clinical operations.
+        </Notice>
+      )}
       <div className="stats-grid">
-        <StatCard
-          icon={Users}
-          value={String(patients.length)}
-          label="Registered patients"
-          hint={`${patients.filter((p) => p.status === "Active").length} active`}
-          tone="blue"
-        />
+        {role === "receptionist" ? (
+          <StatCard
+            icon={Users}
+            value={String(todayPatientCount)}
+            label="Patients today"
+            hint={`${missedToday.length} missed appointment${missedToday.length === 1 ? "" : "s"}`}
+            tone="blue"
+          />
+        ) : (
+          <StatCard
+            icon={Users}
+            value={String(patients.length)}
+            label="Registered patients"
+            hint={`${patients.filter((p) => p.status === "Active").length} active`}
+            tone="blue"
+          />
+        )}
         <StatCard
           icon={CalendarDays}
           value={String(todays.length)}
@@ -659,18 +705,52 @@ export function Dashboard() {
               <span>Book appointment</span>
               <ChevronRight />
             </Link>
-            <Link to="/treatment-plans/new">
-              <FileText />
-              <span>Create treatment plan</span>
-              <ChevronRight />
-            </Link>
-            <Link to="/imaging">
-              <ImageIcon />
-              <span>Open imaging</span>
-              <ChevronRight />
-            </Link>
+            {role !== "receptionist" && (
+              <>
+                <Link to="/treatment-plans/new">
+                  <FileText />
+                  <span>Create treatment plan</span>
+                  <ChevronRight />
+                </Link>
+                <Link to="/imaging">
+                  <ImageIcon />
+                  <span>Open imaging</span>
+                  <ChevronRight />
+                </Link>
+              </>
+            )}
           </div>
         </Card>
+        {role === "receptionist" && (
+          <Card>
+            <SectionHead title="Missed appointments today" action="View schedule" actionTo="/appointments" />
+            {missedToday.length === 0 ? (
+              <Notice tone="info">No missed appointments today.</Notice>
+            ) : (
+              <div className="stack">
+                {missedToday.map((appointment) => {
+                  const patient = appointment.patientSlug
+                    ? findPatient(appointment.patientSlug)
+                    : patients.find((item) => item.name.toLowerCase() === appointment.patientName.toLowerCase())
+                  return (
+                    <Link
+                      className="prep-row"
+                      key={appointment.id}
+                      to={patient ? `/patients/${patient.slug}` : "/appointments"}
+                    >
+                      <time>{appointment.time}</time>
+                      <strong>{appointment.patientName}</strong>
+                      <span className="prep-flags">
+                        <Badge tone="red">No-show</Badge>
+                        <small>{appointment.reason}</small>
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </Card>
+        )}
         <Card>
           <SectionHead title="Waiting on reception" action="Manage" actionTo="/appointments" />
           <div className="follow">
@@ -683,10 +763,12 @@ export function Dashboard() {
               <span>Accepted plans to schedule</span>
             </div>
           )}
-          <div className="follow">
-            <b>{recallsDue}</b>
-            <span>Recall appointments due</span>
-          </div>
+          {role !== "receptionist" && (
+            <div className="follow">
+              <b>{recallsDue}</b>
+              <span>Recall appointments due</span>
+            </div>
+          )}
           <div className="follow">
             <b>{unpaidInvoices}</b>
             <span>
@@ -730,7 +812,7 @@ export function Dashboard() {
             ))}
           </div>
         </Card>
-        {recallList.length > 0 && (
+        {role !== "receptionist" && recallList.length > 0 && (
           <Card>
             <SectionHead title="Recall due" action={`${recallList.length} patient${recallList.length === 1 ? "" : "s"}`} />
             {recallList.slice(0, 5).map((p) => (
@@ -858,7 +940,7 @@ function PatientTable({ caption }: { caption?: string }) {
               <span className="patient-name">
                 <strong>{p.name}</strong>
                 <small>
-                  {p.id} · DOB {p.dob}
+                  {p.id} · DOB {p.dob}{p.populated ? " · SYNTHETIC DEMO" : ""}
                 </small>
               </span>
             </span>
@@ -2194,6 +2276,7 @@ type ImagingItem = {
   date: string
   src: string
   region: string
+  synthetic?: boolean
 }
 
 export function Imaging({ portal = false }: { portal?: boolean }) {
@@ -2222,13 +2305,21 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
         const { data } = await supabase.from("patient_images").select("*")
           .eq("patient_slug", patient.slug).order("created_at", { ascending: false })
         if (!Array.isArray(data)) throw new Error("Imaging records could not be loaded.")
-        const mapped = await Promise.all(data.map(async (row: any) => ({
-          id: row.id,
-          name: row.original_name,
-          date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
-          src: await supabase.storage.createSignedUrl("dental-imaging", row.storage_path, 3600),
-          region: "Uploaded clinical image",
-        })))
+        const mapped = await Promise.all(data.map(async (row: any) => {
+          const storagePath = String(row.storage_path ?? "")
+          const synthetic = storagePath.startsWith("demo-static/")
+          const filename = storagePath.split("/").pop() ?? ""
+          return {
+            id: row.id,
+            name: row.original_name,
+            date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
+            src: synthetic
+              ? `${import.meta.env.BASE_URL}demo-xrays/${filename}`
+              : await supabase.storage.createSignedUrl("dental-imaging", storagePath, 3600),
+            region: synthetic ? "Synthetic demonstration radiograph · not for diagnosis" : "Uploaded clinical image",
+            synthetic,
+          }
+        }))
         if (!cancelled) {
           setImages(mapped)
           setImage(0)
@@ -2270,6 +2361,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: new Date().toLocaleDateString("en-GB"),
           src,
           region: "Uploaded clinical image",
+          synthetic: false,
         }
         setImages((current) => [next, ...current])
         setImage(0)
@@ -2316,7 +2408,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
             <button className={image === i ? "active" : ""} onClick={() => setImage(i)} key={img.id ?? img.src}>
               <img className="xray-thumb" src={img.src} alt={img.name} />
               <strong>{img.name}</strong>
-              <small>{img.date} · Private clinical image</small>
+              <small>{img.date} · {img.synthetic ? "SYNTHETIC DEMO IMAGE" : "Private clinical image"}</small>
             </button>
           ))}
           {images.length === 0 && <p className="body-copy">No imaging is stored for {patient.name} yet.</p>}
@@ -2333,13 +2425,13 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <div className="xray-main">
             {images[image] ? (
               <>
-                <small>PRIVATE CLINICAL IMAGE</small>
+                <small>{images[image].synthetic ? "SYNTHETIC DEMONSTRATION IMAGE · NOT FOR DIAGNOSIS" : "PRIVATE CLINICAL IMAGE"}</small>
                 <img
                   className="xray-full"
                   style={{ transform: `scale(${zoom})` }}
                   src={images[image].src}
                   alt={images[image].name}
-                  onError={() => setLoadError("This signed image link may have expired. Reload the imaging page to request a new one.")}
+                  onError={() => setLoadError(images[image].synthetic ? "The bundled synthetic demo image could not be loaded." : "This signed image link may have expired. Reload the imaging page to request a new one.")}
                 />
               </>
             ) : <p className="body-copy">Select an image from the gallery to view it here.</p>}
@@ -2347,12 +2439,12 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
         </Card>
         <Card>
           <SectionHead title="Image metadata" />
-          <Badge tone="blue">Private storage</Badge>
+          {images[image]?.synthetic ? <Badge tone="amber">Synthetic demo asset</Badge> : <Badge tone="blue">Private storage</Badge>}
           <Info label="Patient / record" value={`${patient.name} · ${patient.id}`} />
           <Info label="Image type / region" value={images[image]?.region || "Not selected"} />
           <Info label="Date" value={images[image]?.date || "Not selected"} />
           <Info label="File" value={images[image]?.name || "Not selected"} />
-          <Info label="Source" value={images[image] ? "Private storage" : "No file selected"} />
+          <Info label="Source" value={images[image] ? (images[image].synthetic ? "Bundled synthetic sample asset" : "Private storage") : "No file selected"} />
         </Card>
       </div>
       {clinicalStaff && <InvestigationsPanel patient={patient} />}
@@ -3773,6 +3865,7 @@ export function Prescriptions() {
 
 export function RegisterAccount() {
   const { isDark, toggleTheme } = useTheme()
+  const navigate = useNavigate()
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -3781,6 +3874,9 @@ export function RegisterAccount() {
   const [error, setError] = useState("")
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [googleSubmitting, setGoogleSubmitting] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resendSent, setResendSent] = useState(false)
 
   function setField(key: keyof typeof form) {
     return (value: string) => setForm((prev) => ({ ...prev, [key]: value }))
@@ -3802,12 +3898,30 @@ export function RegisterAccount() {
     }
     setSubmitting(true)
     try {
-      await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim())
+      const created = await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim(), true)
+      if (created?.access_token && created?.user?.email_confirmed_at) {
+        navigate(await finishSignIn(), { replace: true })
+        return
+      }
       setSuccess(true)
     } catch (err: any) {
-      setError(err?.message || "Registration failed.")
+      setError(formatAuthError(err, "Registration failed."))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function resendConfirmation() {
+    if (resending || resendSent || !form.email.trim()) return
+    setError("")
+    setResending(true)
+    try {
+      await supabase.auth.resendSignupConfirmation(form.email.trim())
+      setResendSent(true)
+    } catch (cause) {
+      setError(formatAuthError(cause, "The confirmation email could not be resent."))
+    } finally {
+      setResending(false)
     }
   }
 
@@ -3874,9 +3988,19 @@ export function RegisterAccount() {
             Create a patient account. Staff access is provisioned only by an administrator.
           </p>
           {success ? (
-            <Notice tone="success">
-              Your patient account has been created. Complete any email confirmation requested by the practice, then sign in. Staff roles cannot be self-assigned.
-            </Notice>
+            <>
+              <Notice tone="success">
+                Supabase accepted your signup request for <strong>{form.email}</strong>. If this is a new account, check that inbox for the single-use confirmation link and open it before signing in. If you already have an account, sign in instead. New patient accounts stay pending until Supabase verifies the email. Delivery requires working SMTP on the clinic's Supabase project.
+              </Notice>
+              {error && <Notice tone="danger">{error}</Notice>}
+              <Button type="button" variant="secondary" className="wide" disabled={resending || resendSent} onClick={() => void resendConfirmation()}>
+                {resending ? "Sending confirmation…" : resendSent ? "Confirmation email resent" : "Resend confirmation email"}
+              </Button>
+              <p className="secure-line">Check your spam folder. Staff access is granted only by an administrator.</p>
+              <p style={{ textAlign: "center", marginTop: 12, fontSize: 12.5 }}>
+                Already confirmed? <Link to="/login" className="text-link">Sign in</Link>
+              </p>
+            </>
           ) : (
             <>
               {error && <Notice tone="danger">{error}</Notice>}
@@ -3900,10 +4024,30 @@ export function RegisterAccount() {
                 onChange={(e) => setField("password")(e.target.value)}
                 placeholder="At least 10 characters"
               />
-              <Button type="submit" className="wide" disabled={submitting}>
+              <Button type="submit" className="wide" disabled={submitting || googleSubmitting}>
                 <Check size={16} />{" "}
                 {submitting ? "Creating..." : "Create account"}
               </Button>
+              <div className="auth-divider"><span>or</span></div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="wide"
+                disabled={submitting || googleSubmitting}
+                onClick={async () => {
+                  setError("")
+                  setGoogleSubmitting(true)
+                  try {
+                    await supabase.auth.signInWithOAuthGoogle(true)
+                  } catch (cause) {
+                    setError(formatAuthError(cause, "Google sign-up could not be started."))
+                    setGoogleSubmitting(false)
+                  }
+                }}
+              >
+                <strong aria-hidden="true">G</strong> {googleSubmitting ? "Opening Google…" : "Continue with Google"}
+              </Button>
+              <small className="secure-line">New Google accounts start as patient accounts. Staff access remains invitation-only.</small>
             </>
           )}
         </form>

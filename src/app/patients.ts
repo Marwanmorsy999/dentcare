@@ -25,6 +25,8 @@ export type Patient = {
   nationalId: string
   registeredOn: string
   registeredBy: string
+  portalUserId?: string
+  populated?: boolean
   allergies: Allergy[]
   /** Conditions and current medicines, as saved (see decodeHistory). Empty when
    *  none is recorded, or when the signed-in role cannot read medical data. */
@@ -76,7 +78,7 @@ function slugOf(name: string) {
 
 type Seed = Omit<
   Patient,
-  "slug" | "initials" | "age" | "fullName" | "registeredOn" | "registeredBy" | "medicalHistory" | "alerts"
+  "slug" | "initials" | "age" | "fullName" | "registeredOn" | "registeredBy" | "portalUserId" | "populated" | "medicalHistory" | "alerts"
 > &
   Partial<Pick<Patient, "fullName" | "registeredOn" | "registeredBy" | "medicalHistory" | "alerts">>
 
@@ -88,6 +90,8 @@ function build(seed: Seed): Patient {
     age: ageAt(seed.dob),
     registeredOn: seed.lastVisit === "Not recorded" ? shortDate(TODAY) : seed.lastVisit,
     registeredBy: "",
+    portalUserId: undefined,
+    populated: false,
     medicalHistory: "",
     alerts: "",
     ...seed,
@@ -132,6 +136,8 @@ export async function refreshPatients(options: { includeMedicalData?: boolean } 
         nationalId: row.national_id ?? "Not recorded",
         registeredOn: row.registered_on ?? shortDate(TODAY),
         registeredBy: row.registered_by ?? "",
+        portalUserId: row.portal_user_id ?? undefined,
+        populated: Boolean(row.populated),
         allergies: medical?.allergies ?? [],
         medicalHistory: medical?.medical_history ?? "",
         alerts: medical?.alerts ?? "",
@@ -140,7 +146,8 @@ export async function refreshPatients(options: { includeMedicalData?: boolean } 
     patients.splice(0, patients.length, ...mapped)
     const session = await supabase.auth.getSession()
     portalPatient = session?.user?.id
-      ? patients.find((patient) => patient.email.toLowerCase() === session.user.email?.toLowerCase()) ?? null
+      ? patients.find((patient) => patient.portalUserId === session.user.id)
+        ?? patients.find((patient) => patient.email.toLowerCase() === session.user.email?.toLowerCase()) ?? null
       : null
   } catch (error) {
     console.error("Could not refresh patient records", error)

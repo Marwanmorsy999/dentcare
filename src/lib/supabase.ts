@@ -1,5 +1,5 @@
-// Supabase REST/Auth client with refresh-token rotation and narrow browser session storage.
-// The publishable key is public by design; authorization is enforced by Postgres RLS.
+// Supabase REST/Auth client with cached sessions, refresh-token rotation, and narrow browser storage.
+// The publishable key is public by design; authorization is enforced by PostgreSQL RLS.
 export type SupabaseUser = { id: string; email?: string; [key: string]: unknown }
 export type SupabaseSession = {
   access_token: string
@@ -14,19 +14,36 @@ const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
 const SESSION_KEY = "dentcare-supabase-session"
+const OAUTH_VERIFIER_KEY = "dentcare-google-code-verifier"
+const OAUTH_REMEMBER_KEY = "dentcare-google-remember"
+const OAUTH_CALLBACK_PATH = "/auth/callback"
 
-/** Where the session lives. Persistent (localStorage) when the person chose to stay signed in on this device,
- *  otherwise it ends with the browser tab (sessionStorage). Refreshes keep using the same place. */
+let sessionCacheLoaded = false
+let sessionCache: SupabaseSession | null = null
+let verifiedUserCache: { token: string; user: SupabaseUser; verifiedAt: number } | null = null
+let getUserInFlight: Promise<SupabaseUser | null> | null = null
+
+/** The session is read from memory after its first storage read, avoiding repeated storage work. */
 function readSession(): SupabaseSession | null {
   if (typeof window === "undefined") return null
+  if (sessionCacheLoaded) return sessionCache
   try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY) ?? "null") as SupabaseSession | null
+    const raw = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY)
+    sessionCache = raw ? JSON.parse(raw) as SupabaseSession : null
   } catch {
-    return null
+    sessionCache = null
   }
+  sessionCacheLoaded = true
+  return sessionCache
 }
+
+/** Keep the user's persistence choice when the access token is refreshed. */
 function writeSession(session: SupabaseSession | null, persist?: boolean) {
   if (typeof window === "undefined") return
+  const previousToken = sessionCache?.access_token
+  sessionCache = session
+  sessionCacheLoaded = true
+  if (!session || (previousToken && previousToken !== session.access_token)) verifiedUserCache = null
   if (session) {
     const keep = persist ?? localStorage.getItem(SESSION_KEY) !== null
     const [target, other] = keep ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
@@ -37,6 +54,20 @@ function writeSession(session: SupabaseSession | null, persist?: boolean) {
     localStorage.removeItem(SESSION_KEY)
   }
 }
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== SESSION_KEY) return
+    try {
+      sessionCache = event.newValue ? JSON.parse(event.newValue) as SupabaseSession : null
+    } catch {
+      sessionCache = null
+    }
+    sessionCacheLoaded = true
+    verifiedUserCache = null
+  })
+}
+
 function normalizeSession(data: any): SupabaseSession {
   const expiresIn = Number(data.expires_in ?? 3600)
   return {
@@ -45,15 +76,63 @@ function normalizeSession(data: any): SupabaseSession {
     expires_at: Number(data.expires_at ?? Math.floor(Date.now() / 1000) + expiresIn),
   } as SupabaseSession
 }
+
 function parseBody(text: string): any {
   if (!text) return null
   try { return JSON.parse(text) } catch { return text }
 }
+
 function errorMessage(data: any, statusText: string) {
   return String(data?.message ?? data?.error_description ?? data?.msg ?? data?.error ?? statusText)
 }
 
+type SupabaseHttpError = Error & {
+  status?: number
+  code?: string
+  retryAfterSeconds?: number
+}
+
+function httpError(response: Response, body: any): SupabaseHttpError {
+  const status = response.status
+  const code = String(body?.code ?? body?.error_code ?? "")
+  const retryAfterHeader = response.headers?.get?.("Retry-After")
+  const retryAfterSeconds = retryAfterHeader ? Math.max(1, Number(retryAfterHeader) || 0) : undefined
+  let message = errorMessage(body, response.statusText)
+  if (status === 429) {
+    message = retryAfterSeconds
+      ? `Too many requests. Please wait ${retryAfterSeconds} seconds before trying again.`
+      : "Too many requests. Please wait a little before trying again."
+  }
+  const error = new Error(message) as SupabaseHttpError
+  error.status = status
+  error.code = code
+  error.retryAfterSeconds = retryAfterSeconds
+  return error
+}
+
+/** Convert Auth throttling codes into actionable messages without retrying and worsening the limit. */
+export function formatAuthError(error: unknown, fallback = "Authentication failed.") {
+  const candidate = error as SupabaseHttpError
+  const message = error instanceof Error ? error.message : String(candidate?.message ?? fallback)
+  const code = String(candidate?.code ?? message).toLowerCase()
+  if (code.includes("over_email_send_rate_limit") || code.includes("email rate limit")) {
+    return "The clinic's built-in email sender has reached its small hourly quota. Wait before requesting another email, or use Google sign-in. The administrator can raise this quota by configuring custom SMTP in Supabase."
+  }
+  if (candidate?.status === 429 || code.includes("over_request_rate_limit")) {
+    const wait = candidate?.retryAfterSeconds
+    return wait
+      ? `Too many attempts from this network. Try again in ${wait} seconds.`
+      : "Too many attempts from this network. Wait briefly, then try again."
+  }
+  if (code.includes("email_not_confirmed")) {
+    return "Confirm your email address from the message we sent, then sign in."
+  }
+  return message || fallback
+}
+
 let refreshInFlight: Promise<SupabaseSession | null> | null = null
+
+/** All tabs share one in-flight refresh in this page context; rotated refresh tokens are written once. */
 async function refreshSession(): Promise<SupabaseSession | null> {
   const current = readSession()
   if (!current?.refresh_token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null
@@ -66,8 +145,9 @@ async function refreshSession(): Promise<SupabaseSession | null> {
       })
       const body = parseBody(await response.text())
       if (!response.ok || !body?.access_token || !body?.refresh_token) {
-        writeSession(null)
-        return null
+        if (response.status === 429) throw httpError(response, body)
+        if (response.status === 400 || response.status === 401) writeSession(null)
+        throw httpError(response, body)
       }
       const next = normalizeSession(body)
       writeSession(next)
@@ -99,18 +179,61 @@ async function request<T = unknown>(
     const refreshed = await refreshSession()
     if (refreshed) return request<T>(path, { ...init, skipRefresh: true })
   }
-  if (!response.ok) throw new Error(errorMessage(body, response.statusText))
+  if (!response.ok) throw httpError(response, body)
   return body as T
 }
 
+function base64Url(bytes: Uint8Array) {
+  let binary = ""
+  bytes.forEach((value) => { binary += String.fromCharCode(value) })
+  return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
+}
+
+async function googleCodeChallenge(verifier: string) {
+  const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))
+  return base64Url(new Uint8Array(digest))
+}
+
 export const auth = {
-  async signUp(email: string, password: string, displayName = "") {
-    const data = await request<any>("/auth/v1/signup", {
+  async signUp(email: string, password: string, displayName = "", remember = true) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
+    const redirectTo = `${window.location.origin}/auth/confirm`
+    const signupPath = new URL(`${SUPABASE_URL}/auth/v1/signup`)
+    signupPath.searchParams.set("redirect_to", redirectTo)
+    const data = await request<any>(signupPath.pathname + signupPath.search, {
       method: "POST",
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { display_name: displayName } }),
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { display_name: displayName.trim() } }),
     })
-    if (data?.access_token) writeSession(normalizeSession(data))
+    // With Confirm Email enabled Supabase returns a user but no session until the
+    // recipient redeems the real confirmation token. Never treat this as signed in.
+    if (data?.access_token && data?.user?.email_confirmed_at) writeSession(normalizeSession(data), remember)
     return data
+  },
+  async resendSignupConfirmation(email: string) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
+    const redirectTo = `${window.location.origin}/auth/confirm`
+    return request<any>("/auth/v1/resend", {
+      method: "POST",
+      body: JSON.stringify({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+        options: { emailRedirectTo: redirectTo },
+      }),
+    })
+  },
+  async verifyEmailToken(tokenHash: string) {
+    if (!SUPABASE_URL) throw new Error("Supabase is not configured.")
+    if (!tokenHash.trim()) throw new Error("The confirmation link is missing its verification token.")
+    const data = await request<any>("/auth/v1/verify", {
+      method: "POST",
+      body: JSON.stringify({ type: "email", token_hash: tokenHash }),
+    })
+    if (!data?.access_token || !data?.refresh_token || !data?.user?.email_confirmed_at) {
+      throw new Error("Supabase did not return a confirmed account session. Request a new confirmation email.")
+    }
+    writeSession(normalizeSession(data), true)
+    window.history.replaceState({}, document.title, "/auth/confirm")
+    return readSession()
   },
   async signInWithPassword(email: string, password: string, remember = true) {
     const data = await request<any>("/auth/v1/token?grant_type=password", {
@@ -119,6 +242,45 @@ export const auth = {
     })
     if (data?.access_token) writeSession(normalizeSession(data), remember)
     return data
+  },
+  /** Start Supabase's Google OAuth authorization-code + PKCE flow. Google must be enabled in Auth providers. */
+  async signInWithOAuthGoogle(remember = true) {
+    if (!isSupabaseConfigured || !SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Supabase is not configured.")
+    if (!window.crypto?.subtle || !window.crypto?.getRandomValues) {
+      throw new Error("Secure browser cryptography is required for Google sign-in. Open DentCare over HTTPS.")
+    }
+    const bytes = window.crypto.getRandomValues(new Uint8Array(32))
+    const verifier = base64Url(bytes)
+    const challenge = await googleCodeChallenge(verifier)
+    sessionStorage.setItem(OAUTH_VERIFIER_KEY, verifier)
+    sessionStorage.setItem(OAUTH_REMEMBER_KEY, String(remember))
+    const redirectTo = `${window.location.origin}${OAUTH_CALLBACK_PATH}`
+    const authorize = new URL(`${SUPABASE_URL}/auth/v1/authorize`)
+    authorize.searchParams.set("provider", "google")
+    authorize.searchParams.set("redirect_to", redirectTo)
+    authorize.searchParams.set("code_challenge", challenge)
+    authorize.searchParams.set("code_challenge_method", "s256")
+    window.location.assign(authorize.toString())
+  },
+  /** Exchange the callback's one-time PKCE code for a durable Supabase session. */
+  async completeOAuthCallback() {
+    const params = new URLSearchParams(window.location.search)
+    const callbackError = params.get("error_description") || params.get("error")
+    if (callbackError) throw new Error(callbackError.replace(/\+/g, " "))
+    const code = params.get("code")
+    const verifier = sessionStorage.getItem(OAUTH_VERIFIER_KEY)
+    if (!code || !verifier) throw new Error("The Google sign-in link is incomplete or has expired. Please try again.")
+    const remember = sessionStorage.getItem(OAUTH_REMEMBER_KEY) !== "false"
+    const data = await request<any>("/auth/v1/token?grant_type=pkce", {
+      method: "POST",
+      body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+    })
+    if (!data?.access_token || !data?.refresh_token) throw new Error("Google sign-in did not return a valid DentCare session.")
+    writeSession(normalizeSession(data), remember)
+    sessionStorage.removeItem(OAUTH_VERIFIER_KEY)
+    sessionStorage.removeItem(OAUTH_REMEMBER_KEY)
+    window.history.replaceState({}, document.title, OAUTH_CALLBACK_PATH)
+    return readSession()
   },
   /** Completes a one-time sign-in token (used by presentation mode). */
   async signInWithTokenHash(tokenHash: string, remember = false) {
@@ -131,28 +293,42 @@ export const auth = {
   },
   async signOut() {
     try { await request("/auth/v1/logout", { method: "POST" }) }
-    finally { writeSession(null) }
-  },
-  async getUser(): Promise<SupabaseUser | null> {
-    if (!readSession()) return null
-    return request<SupabaseUser>("/auth/v1/user", { method: "GET" })
-  },
-  async getSession(): Promise<SupabaseSession | null> {
-    let session = readSession()
-    if (!session) return null
-    try {
-      if (!session.expires_at || session.expires_at <= Math.floor(Date.now() / 1000) + 30) {
-        session = await refreshSession()
-        if (!session) return null
-      }
-      const user = await auth.getUser()
-      if (!user) { writeSession(null); return null }
-      session = { ...session, user }
-      writeSession(session)
-      return session
-    } catch {
+    finally {
       writeSession(null)
-      return null
+      verifiedUserCache = null
+    }
+  },
+  /** Server-verifies the current identity; repeated calls for the same token are cached briefly. */
+  async getUser(): Promise<SupabaseUser | null> {
+    const session = readSession()
+    if (!session?.access_token) return null
+    const now = Date.now()
+    if (verifiedUserCache?.token === session.access_token && now - verifiedUserCache.verifiedAt < 45_000) {
+      return verifiedUserCache.user
+    }
+    if (!getUserInFlight) {
+      const token = session.access_token
+      getUserInFlight = request<SupabaseUser>("/auth/v1/user", { method: "GET" })
+        .then((user) => {
+          verifiedUserCache = { token, user, verifiedAt: Date.now() }
+          return user
+        })
+        .finally(() => { getUserInFlight = null })
+    }
+    return getUserInFlight
+  },
+  /** Read cached signed session locally. Network calls occur only when the access token needs refresh. */
+  async getSession(): Promise<SupabaseSession | null> {
+    const current = readSession()
+    if (!current) return null
+    if (current.expires_at && current.expires_at > Math.floor(Date.now() / 1000) + 30) return current
+    try {
+      const refreshed = await refreshSession()
+      return refreshed ?? current
+    } catch (error) {
+      const expiry = Number(current.expires_at ?? 0)
+      if (expiry > Math.floor(Date.now() / 1000)) return current
+      throw error
     }
   },
   async resetPasswordForEmail(email: string, redirectTo?: string) {
