@@ -270,8 +270,8 @@ on conflict (id) do nothing;
 -- synthetic image assets from /demo-xrays/, clearly labelled as non-diagnostic.
 insert into public.patient_images (id, patient_slug, storage_path, original_name, mime_type, file_size)
 values
-  ('DEMO-IMG-001','demo-sarah-elmasry','demo-static/demo-bitewing-posterior.webp','DEMO – Synthetic posterior bitewing.webp','image/webp',25954),
-  ('DEMO-IMG-002','demo-sarah-elmasry','demo-static/demo-bitewing-left-posterior.svg','DEMO – Synthetic left posterior crop.svg','image/svg+xml',850),
+  ('DEMO-IMG-001','demo-sarah-elmasry','demo-static/demo-bitewing-posterior.webp','DEMO – Synthetic posterior bitewing.webp','image/webp',14320),
+  ('DEMO-IMG-002','demo-sarah-elmasry','demo-static/demo-bitewing-left-posterior.svg','DEMO – Synthetic left posterior crop.svg','image/svg+xml',320),
   ('DEMO-IMG-003','demo-mina-adel','demo-static/demo-bitewing-right-posterior.svg','DEMO – Synthetic right posterior crop.svg','image/svg+xml',850)
 on conflict (id) do update set
   original_name = excluded.original_name,
