@@ -60,6 +60,49 @@ describe("signed-in session storage", () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
+  it("does not persist a session for an unconfirmed email signup", async () => {
+    const supabase = await client()
+    const fetchMock = vi.mocked(fetch)
+
+    const created = await supabase.auth.signUp("new@example.com", "long-password", "New Patient")
+
+    expect(created.user.email_confirmed_at).toBeNull()
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    const requestUrl = String(fetchMock.mock.calls[0][0])
+    expect(requestUrl).toContain("/auth/v1/signup")
+    expect(decodeURIComponent(requestUrl)).toContain("/auth/confirm")
+  })
+
+  it("redeems a confirmation token and persists the returned session", async () => {
+    const supabase = await client()
+    const fetchMock = vi.mocked(fetch)
+
+    const session = await supabase.auth.verifyEmailToken("test-token-hash")
+
+    expect(session?.user.email_confirmed_at).toBe("2026-12-15T12:00:00.000Z")
+    expect(localStorage.getItem(KEY)).toContain("a1")
+    const request = fetchMock.mock.calls[0]
+    expect(String(request[0])).toContain("/auth/v1/verify")
+    expect(JSON.parse(String(request[1]?.body))).toEqual({
+      type: "email",
+      token_hash: "test-token-hash",
+    })
+  })
+
+  it("resends signup confirmation to the confirmation callback", async () => {
+    const supabase = await client()
+    const fetchMock = vi.mocked(fetch)
+
+    await supabase.auth.resendSignupConfirmation("new@example.com")
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/auth/v1/resend")
+    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
+    expect(payload.type).toBe("signup")
+    expect(payload.email).toBe("new@example.com")
+    expect(payload.options.emailRedirectTo).toContain("/auth/confirm")
+  })
+
   it("reads a valid saved session without calling the Auth user endpoint", async () => {
     const cached = { ...token, expires_at: Math.floor(Date.now() / 1000) + 3600 }
     localStorage.setItem(KEY, JSON.stringify(cached))
