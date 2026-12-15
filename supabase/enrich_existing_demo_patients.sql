@@ -415,7 +415,7 @@ select
   r.slug,
   'radiograph',
   'SYNTHETIC DEMONSTRATION — four-view radiology study example',
-  'Bitewing, molar periapical, anterior periapical and panoramic · generic sheet',
+  'Generic four-view example',
   'Populate the imaging workflow with a multi-view sample.',
   'routine',
   'completed',
