@@ -5,6 +5,19 @@ import { finishSignIn } from "../app/session"
 import { BrandMark } from "./BrandLogo"
 import { Notice } from "./ui"
 
+let oauthCompletionTask: Promise<string> | null = null
+
+function completeOAuthAndRoute() {
+  if (!oauthCompletionTask) {
+    oauthCompletionTask = (async () => {
+      await supabase.auth.completeOAuthCallback()
+      return finishSignIn()
+    })()
+    void oauthCompletionTask.catch(() => { oauthCompletionTask = null })
+  }
+  return oauthCompletionTask
+}
+
 export default function AuthCallback() {
   const navigate = useNavigate()
   const [error, setError] = useState("")
@@ -14,8 +27,7 @@ export default function AuthCallback() {
     let active = true
     async function complete() {
       try {
-        await supabase.auth.completeOAuthCallback()
-        const destination = await finishSignIn()
+        const destination = await completeOAuthAndRoute()
         if (active) navigate(destination, { replace: true })
       } catch (cause) {
         if (active) setError(formatAuthError(cause, "Google sign-in could not be completed."))
