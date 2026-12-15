@@ -50,6 +50,43 @@ describe("signed-in session storage", () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
+  it("reads a valid saved session without calling the Auth user endpoint", async () => {
+    const cached = { ...token, expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    localStorage.setItem(KEY, JSON.stringify(cached))
+    const fetchMock = vi.mocked(fetch)
+    const supabase = await client()
+
+    const session = await supabase.auth.getSession()
+
+    expect(session?.access_token).toBe("a1")
+    expect(session?.user.id).toBe("u1")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps a still-valid session when refresh is temporarily rate limited", async () => {
+    const cached = { ...token, expires_at: Math.floor(Date.now() / 1000) + 10 }
+    localStorage.setItem(KEY, JSON.stringify(cached))
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: false,
+      status: 429,
+      statusText: "Too Many Requests",
+      headers: { get: () => "15" },
+      text: async () => JSON.stringify({ code: "over_request_rate_limit", message: "Rate limit exceeded" }),
+    })))
+    const supabase = await client()
+
+    const session = await supabase.auth.getSession()
+
+    expect(session?.access_token).toBe("a1")
+    expect(localStorage.getItem(KEY)).toContain("a1")
+  })
+
+  it("formats Auth rate-limit errors with a wait instruction", async () => {
+    const { formatAuthError } = await import("../supabase")
+    const error = Object.assign(new Error("Too many requests"), { status: 429, retryAfterSeconds: 20 })
+    expect(formatAuthError(error)).toContain("20 seconds")
+  })
+
   it("keeps using the same place when the token is refreshed", async () => {
     const supabase = await client()
     await supabase.auth.signInWithPassword("x@y.z", "pw", true)
