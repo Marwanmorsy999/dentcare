@@ -154,15 +154,15 @@ on conflict (id) do update set
   plan = excluded.plan;
 
 insert into public.patient_diagnoses (
-  id, patient_slug, icd_code, label, tooth, status, identified_on, findings, rationale, clinician, problem_id
+  id, patient_slug, icd_code, label, tooth, status, identified_on, findings, clinician, problem_id
 ) values
-  ('DEMO-DX-001','demo-sarah-elmasry','K02.1','Caries of dentine','26','active',current_date - 6,'Clinical finding recorded during examination.','Demonstration diagnosis linked to the sample problem list.','Dr. Ahmed Hassan','DEMO-PROB-001'),
-  ('DEMO-DX-002','demo-mina-adel','K08.89','Other specified disorders of teeth','36','under review',current_date - 5,'Restoration requires routine review.','Demonstration coded finding.','Dr. Mariam Saad','DEMO-PROB-002'),
-  ('DEMO-DX-003','demo-youssef-kamel','K05.10','Chronic gingivitis, plaque induced','Generalised','active',current_date - 3,'Generalised gingival inflammation recorded.','Demonstration coded finding.','Dr. Ahmed Hassan','DEMO-PROB-003'),
-  ('DEMO-DX-004','demo-laila-ramy','K03.89','Other specified diseases of hard tissues of teeth','14','under review',current_date - 2,'Sensitivity noted; further clinical review planned.','Demonstration coded finding.','Dr. Mariam Saad','DEMO-PROB-004')
+  ('DEMO-DX-001','demo-sarah-elmasry','K02.1','Caries of dentine','26','active',current_date - 6,'Clinical finding recorded during examination.','Dr. Ahmed Hassan','DEMO-PROB-001'),
+  ('DEMO-DX-002','demo-mina-adel','K08.89','Other specified disorders of teeth','36','under review',current_date - 5,'Restoration requires routine review.','Dr. Mariam Saad','DEMO-PROB-002'),
+  ('DEMO-DX-003','demo-youssef-kamel','K05.10','Chronic gingivitis, plaque induced','Generalised','active',current_date - 3,'Generalised gingival inflammation recorded.','Dr. Ahmed Hassan','DEMO-PROB-003'),
+  ('DEMO-DX-004','demo-laila-ramy','K03.89','Other specified diseases of hard tissues of teeth','14','under review',current_date - 2,'Sensitivity noted; further clinical review planned.','Dr. Mariam Saad','DEMO-PROB-004')
 on conflict (id) do update set
   icd_code = excluded.icd_code, label = excluded.label, tooth = excluded.tooth,
-  status = excluded.status, findings = excluded.findings, rationale = excluded.rationale,
+  status = excluded.status, findings = excluded.findings,
   clinician = excluded.clinician, problem_id = excluded.problem_id;
 
 insert into public.referrals (
@@ -239,7 +239,7 @@ values
      ),
      'notes','Synthetic demonstration invoice.'
    ),now() - interval '6 days'),
-  ('DEMO-INVOICE-002','DEMO-2026-002','demo-mina-adel',1800,'Partially paid','EGP',current_date + 5,
+  ('DEMO-INVOICE-002','DEMO-2026-002','demo-mina-adel',1800,'Issued','EGP',current_date + 5,
    jsonb_build_object(
      'patientName','Mina Adel','clinician','Dr. Mariam Saad','discount',0,
      'issuedAt',to_char(current_date - 5,'YYYY-MM-DD'),
