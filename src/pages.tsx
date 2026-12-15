@@ -216,6 +216,11 @@ function PatientHeader({
     : tabsFor(patient)
   return (
     <>
+      {patient.populated && (
+        <Notice tone="warning">
+          SYNTHETIC DEMONSTRATION RECORD — fictional patient details and generated radiographs. Not for diagnosis or clinical decisions.
+        </Notice>
+      )}
       <Card className="patient-strip">
         <div className="patient-id">
           <div className="avatar">{patient.initials}</div>
@@ -620,6 +625,11 @@ export function Dashboard() {
           }
         />
       </div>
+      {patients.some((p) => p.populated) && (
+        <Notice tone="warning">
+          Demonstration dataset loaded. All records marked SYNTHETIC DEMO are fictional and must be removed before using this workspace for live clinical operations.
+        </Notice>
+      )}
       <div className="stats-grid">
         <StatCard
           icon={Users}
@@ -873,7 +883,7 @@ function PatientTable({ caption }: { caption?: string }) {
               <span className="patient-name">
                 <strong>{p.name}</strong>
                 <small>
-                  {p.id} · DOB {p.dob}
+                  {p.id} · DOB {p.dob}{p.populated ? " · SYNTHETIC DEMO" : ""}
                 </small>
               </span>
             </span>
@@ -2209,6 +2219,7 @@ type ImagingItem = {
   date: string
   src: string
   region: string
+  synthetic?: boolean
 }
 
 export function Imaging({ portal = false }: { portal?: boolean }) {
@@ -2237,13 +2248,21 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
         const { data } = await supabase.from("patient_images").select("*")
           .eq("patient_slug", patient.slug).order("created_at", { ascending: false })
         if (!Array.isArray(data)) throw new Error("Imaging records could not be loaded.")
-        const mapped = await Promise.all(data.map(async (row: any) => ({
-          id: row.id,
-          name: row.original_name,
-          date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
-          src: await supabase.storage.createSignedUrl("dental-imaging", row.storage_path, 3600),
-          region: "Uploaded clinical image",
-        })))
+        const mapped = await Promise.all(data.map(async (row: any) => {
+          const storagePath = String(row.storage_path ?? "")
+          const synthetic = storagePath.startsWith("demo-static/")
+          const filename = storagePath.split("/").pop() ?? ""
+          return {
+            id: row.id,
+            name: row.original_name,
+            date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
+            src: synthetic
+              ? `${import.meta.env.BASE_URL}demo-xrays/${filename}`
+              : await supabase.storage.createSignedUrl("dental-imaging", storagePath, 3600),
+            region: synthetic ? "Synthetic demonstration radiograph · not for diagnosis" : "Uploaded clinical image",
+            synthetic,
+          }
+        }))
         if (!cancelled) {
           setImages(mapped)
           setImage(0)
@@ -2285,6 +2304,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: new Date().toLocaleDateString("en-GB"),
           src,
           region: "Uploaded clinical image",
+          synthetic: false,
         }
         setImages((current) => [next, ...current])
         setImage(0)
@@ -2331,7 +2351,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
             <button className={image === i ? "active" : ""} onClick={() => setImage(i)} key={img.id ?? img.src}>
               <img className="xray-thumb" src={img.src} alt={img.name} />
               <strong>{img.name}</strong>
-              <small>{img.date} · Private clinical image</small>
+              <small>{img.date} · {img.synthetic ? "SYNTHETIC DEMO IMAGE" : "Private clinical image"}</small>
             </button>
           ))}
           {images.length === 0 && <p className="body-copy">No imaging is stored for {patient.name} yet.</p>}
@@ -2348,13 +2368,13 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <div className="xray-main">
             {images[image] ? (
               <>
-                <small>PRIVATE CLINICAL IMAGE</small>
+                <small>{images[image].synthetic ? "SYNTHETIC DEMONSTRATION IMAGE · NOT FOR DIAGNOSIS" : "PRIVATE CLINICAL IMAGE"}</small>
                 <img
                   className="xray-full"
                   style={{ transform: `scale(${zoom})` }}
                   src={images[image].src}
                   alt={images[image].name}
-                  onError={() => setLoadError("This signed image link may have expired. Reload the imaging page to request a new one.")}
+                  onError={() => setLoadError(images[image].synthetic ? "The bundled synthetic demo image could not be loaded." : "This signed image link may have expired. Reload the imaging page to request a new one.")}
                 />
               </>
             ) : <p className="body-copy">Select an image from the gallery to view it here.</p>}
@@ -2362,12 +2382,12 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
         </Card>
         <Card>
           <SectionHead title="Image metadata" />
-          <Badge tone="blue">Private storage</Badge>
+          {images[image]?.synthetic ? <Badge tone="amber">Synthetic demo asset</Badge> : <Badge tone="blue">Private storage</Badge>}
           <Info label="Patient / record" value={`${patient.name} · ${patient.id}`} />
           <Info label="Image type / region" value={images[image]?.region || "Not selected"} />
           <Info label="Date" value={images[image]?.date || "Not selected"} />
           <Info label="File" value={images[image]?.name || "Not selected"} />
-          <Info label="Source" value={images[image] ? "Private storage" : "No file selected"} />
+          <Info label="Source" value={images[image] ? (images[image].synthetic ? "Bundled synthetic sample asset" : "Private storage") : "No file selected"} />
         </Card>
       </div>
       {clinicalStaff && <InvestigationsPanel patient={patient} />}
