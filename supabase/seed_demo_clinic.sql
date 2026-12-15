@@ -233,9 +233,9 @@ values
      'patientName','Sarah El-Masry','clinician','Dr. Ahmed Hassan','discount',0,
      'issuedAt',to_char(current_date - 6,'YYYY-MM-DD'),
      'dueAt',to_char(current_date + 8,'YYYY-MM-DD'),
-     'lines',jsonb_build_array(
-       jsonb_build_object('description','Composite restoration','tooth','26','quantity',1,'unitPrice',2500),
-       jsonb_build_object('description','Preventive cleaning','tooth','Full mouth','quantity',1,'unitPrice',700)
+     'items',jsonb_build_array(
+       jsonb_build_object('id','DEMO-LINE-001','description','Composite restoration','tooth','26','qty',1,'quantity',1,'unitPrice',2500,'unit_price',2500),
+       jsonb_build_object('id','DEMO-LINE-002','description','Preventive cleaning','tooth','Full mouth','qty',1,'quantity',1,'unitPrice',700,'unit_price',700)
      ),
      'notes','Synthetic demonstration invoice.'
    ),now() - interval '6 days'),
@@ -244,7 +244,7 @@ values
      'patientName','Mina Adel','clinician','Dr. Mariam Saad','discount',0,
      'issuedAt',to_char(current_date - 5,'YYYY-MM-DD'),
      'dueAt',to_char(current_date + 5,'YYYY-MM-DD'),
-     'lines',jsonb_build_array(jsonb_build_object('description','Restoration review','tooth','36','quantity',1,'unitPrice',1800)),
+     'lines',jsonb_build_array(jsonb_build_object('id','DEMO-LINE-003','description','Restoration review','tooth','36','qty',1,'quantity',1,'unitPrice',1800,'unit_price',1800)),
      'notes','Synthetic demonstration invoice.'
    ),now() - interval '5 days'),
   ('DEMO-INVOICE-003','DEMO-2026-003','demo-youssef-kamel',950,'Issued','EGP',current_date + 10,
@@ -252,7 +252,7 @@ values
      'patientName','Youssef Kamel','clinician','Dr. Ahmed Hassan','discount',0,
      'issuedAt',to_char(current_date - 3,'YYYY-MM-DD'),
      'dueAt',to_char(current_date + 10,'YYYY-MM-DD'),
-     'lines',jsonb_build_array(jsonb_build_object('description','Periodontal maintenance visit','tooth','Full mouth','quantity',1,'unitPrice',950)),
+     'lines',jsonb_build_array(jsonb_build_object('id','DEMO-LINE-004','description','Periodontal maintenance visit','tooth','Full mouth','qty',1,'quantity',1,'unitPrice',950,'unit_price',950)),
      'notes','Synthetic demonstration invoice.'
    ),now() - interval '3 days')
 on conflict (id) do update set
