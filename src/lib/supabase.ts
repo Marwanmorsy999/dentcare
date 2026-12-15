@@ -100,7 +100,7 @@ function httpError(response: Response, body: any): SupabaseHttpError {
   let message = errorMessage(body, response.statusText)
   if (status === 429) {
     message = retryAfterSeconds
-      ? \`Too many requests. Please wait \${retryAfterSeconds} seconds before trying again.\`
+      ? `Too many requests. Please wait ${retryAfterSeconds} seconds before trying again.`
       : "Too many requests. Please wait a little before trying again."
   }
   const error = new Error(message) as SupabaseHttpError
@@ -121,7 +121,7 @@ export function formatAuthError(error: unknown, fallback = "Authentication faile
   if (candidate?.status === 429 || code.includes("over_request_rate_limit")) {
     const wait = candidate?.retryAfterSeconds
     return wait
-      ? \`Too many attempts from this network. Try again in \${wait} seconds.\`
+      ? `Too many attempts from this network. Try again in ${wait} seconds.`
       : "Too many attempts from this network. Wait briefly, then try again."
   }
   if (code.includes("email_not_confirmed")) {
@@ -138,9 +138,9 @@ async function refreshSession(): Promise<SupabaseSession | null> {
   if (!current?.refresh_token || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
-      const response = await fetch(\`\${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token\`, {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: \`Bearer \${SUPABASE_ANON_KEY}\` },
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
         body: JSON.stringify({ refresh_token: current.refresh_token }),
       })
       const body = parseBody(await response.text())
@@ -166,11 +166,11 @@ async function request<T = unknown>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     apikey: SUPABASE_ANON_KEY,
-    Authorization: \`Bearer \${session?.access_token ?? SUPABASE_ANON_KEY}\`,
+    Authorization: `Bearer ${session?.access_token ?? SUPABASE_ANON_KEY}`,
   }
   if (init.prefer) headers.Prefer = init.prefer
   const { prefer: _prefer, skipRefresh, ...fetchInit } = init
-  const response = await fetch(\`\${SUPABASE_URL}\${path}\`, {
+  const response = await fetch(`${SUPABASE_URL}${path}`, {
     ...fetchInit,
     headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
   })
@@ -251,8 +251,8 @@ export const auth = {
     const challenge = await googleCodeChallenge(verifier)
     sessionStorage.setItem(OAUTH_VERIFIER_KEY, verifier)
     sessionStorage.setItem(OAUTH_REMEMBER_KEY, String(remember))
-    const redirectTo = \`\${window.location.origin}\${OAUTH_CALLBACK_PATH}\`
-    const authorize = new URL(\`\${SUPABASE_URL}/auth/v1/authorize\`)
+    const redirectTo = `${window.location.origin}${OAUTH_CALLBACK_PATH}`
+    const authorize = new URL(`${SUPABASE_URL}/auth/v1/authorize`)
     authorize.searchParams.set("provider", "google")
     authorize.searchParams.set("redirect_to", redirectTo)
     authorize.searchParams.set("code_challenge", challenge)
