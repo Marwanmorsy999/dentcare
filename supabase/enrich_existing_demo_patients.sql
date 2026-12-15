@@ -37,9 +37,11 @@ where
 
 do $$
 declare
+  total_count integer;
   demo_count integer;
   protected_count integer;
 begin
+  select count(*) into total_count from public.patients;
   select count(*) into demo_count from dentcare_demo_enrichment_roster;
   select count(*) into protected_count
     from public.patients p
@@ -51,16 +53,19 @@ begin
      or lower(coalesce(p.registered_by, '')) like '%demo%'
    );
 
-  if demo_count = 0 then
+  -- Only run the requested bulk demo load when all 27 existing records are
+  -- explicitly synthetic. This also protects a mixed real/demo patient roster.
+  if total_count <> 27 or demo_count <> 27 or protected_count <> 0 then
     raise exception
-      'No existing demo patients were found. No patient data was changed.';
+      'Expected exactly 27 existing demo patients, all explicitly marked synthetic. Found total=%, demo=%, protected=%. No patient data was changed.',
+      total_count, demo_count, protected_count;
   end if;
 
   raise notice
-    'Enriching % existing demo patients. % non-demo patient rows are protected and will not be changed.',
+    'Enriching all % existing demo patients. No patient rows will be created. Protected non-demo rows: %.',
     demo_count, protected_count;
 end;
-$;
+$$;
 
 -- Mark recognizable legacy sample rows so the patient register and profile
 -- show the application's SYNTHETIC DEMONSTRATION RECORD warning.
