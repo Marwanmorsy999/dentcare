@@ -5,6 +5,19 @@ import { formatAuthError, supabase } from "../lib/supabase"
 import { BrandMark } from "./BrandLogo"
 import { Notice } from "./ui"
 
+let emailConfirmationTask: Promise<string> | null = null
+
+function confirmAndRoute(tokenHash: string) {
+  if (!emailConfirmationTask) {
+    emailConfirmationTask = (async () => {
+      await supabase.auth.verifyEmailToken(tokenHash)
+      return finishSignIn()
+    })()
+    void emailConfirmationTask.catch(() => { emailConfirmationTask = null })
+  }
+  return emailConfirmationTask
+}
+
 export default function AuthConfirm() {
   const navigate = useNavigate()
   const [error, setError] = useState("")
@@ -24,8 +37,7 @@ export default function AuthConfirm() {
           throw new Error("This confirmation link is incomplete or has expired. Request a new confirmation email.")
         }
 
-        await supabase.auth.verifyEmailToken(tokenHash)
-        const destination = await finishSignIn()
+        const destination = await confirmAndRoute(tokenHash)
         if (active) navigate(destination, { replace: true })
       } catch (cause) {
         if (active) setError(formatAuthError(cause, "Your email address could not be confirmed."))
