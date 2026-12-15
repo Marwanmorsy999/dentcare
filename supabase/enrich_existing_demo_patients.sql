@@ -84,7 +84,39 @@ select
 from dentcare_demo_enrichment_roster r
 on conflict (patient_slug) do nothing;
 
--- 2. Two sample clinical-note timeline entries for each existing demo patient.
+-- 2. Fictional intake vitals. The recorded_by label makes it explicit that
+-- these are training examples, not measurements taken from the patient.
+insert into public.patient_vitals (
+  id, patient_slug, recorded_at, systolic, diastolic, pulse,
+  temperature_c, spo2, weight_kg, recorded_by
+)
+select
+  'DEMO-BULK-VITAL-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  now() - make_interval(days => 3 + r.ordinal),
+  case (r.ordinal % 6)
+    when 0 then 116 when 1 then 120 when 2 then 124
+    when 3 then 128 when 4 then 118 else 122 end,
+  case (r.ordinal % 6)
+    when 0 then 74 when 1 then 78 when 2 then 80
+    when 3 then 82 when 4 then 76 else 78 end,
+  case (r.ordinal % 6)
+    when 0 then 68 when 1 then 72 when 2 then 76
+    when 3 then 80 when 4 then 70 else 74 end,
+  case (r.ordinal % 6)
+    when 0 then 36.5 when 1 then 36.7 when 2 then 36.8
+    when 3 then 36.6 when 4 then 36.9 else 36.4 end,
+  case (r.ordinal % 6)
+    when 0 then 99 when 1 then 98 when 2 then 99
+    when 3 then 97 when 4 then 98 else 99 end,
+  case (r.ordinal % 6)
+    when 0 then 58.0 when 1 then 64.5 when 2 then 71.0
+    when 3 then 76.5 when 4 then 83.0 else 68.0 end,
+  'SYNTHETIC DEMO DATA — fictional training measurements, not measured from this patient.'
+from dentcare_demo_enrichment_roster r
+on conflict (id) do nothing;
+
+-- 3. Two sample clinical-note timeline entries for each existing demo patient.
 -- They are training/UI examples, not real consultation notes.
 insert into public.clinical_notes (
   id, patient_slug, date, clinician, title, tag, tone,
@@ -122,7 +154,7 @@ select
 from dentcare_demo_enrichment_roster r
 on conflict (id) do nothing;
 
--- 3. An unassigned problem-list placeholder where a demo patient has no problem
+-- 4. An unassigned problem-list placeholder where a demo patient has no problem
 -- entries. It is not a diagnosis and explicitly asks for clinical review.
 insert into public.patient_problems (
   id, patient_slug, number, title, status, onset_date
@@ -143,7 +175,47 @@ where not exists (
 )
 on conflict do nothing;
 
--- 4. One completed historical appointment per demo patient, so the visit
+-- Add one illustrative coded diagnosis where none exists. It remains under review,
+-- and the findings/rationale state that it is a synthetic training entry.
+insert into public.patient_diagnoses (
+  id, patient_slug, icd_code, label, tooth, status, identified_on,
+  findings, rationale, clinician, problem_id
+)
+select
+  'DEMO-BULK-DX-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  case (r.ordinal % 3)
+    when 0 then 'K02.1'
+    when 1 then 'K05.10'
+    else 'K03.6'
+  end,
+  case (r.ordinal % 3)
+    when 0 then 'Dental caries — synthetic example'
+    when 1 then 'Plaque-induced gingivitis — synthetic example'
+    else 'Dental calculus — synthetic example'
+  end,
+  case (r.ordinal % 3)
+    when 0 then '16' when 1 then '26' else '36'
+  end,
+  'under review',
+  current_date - (10 + r.ordinal),
+  'SYNTHETIC DEMONSTRATION ONLY — an example code and label used to populate the diagnosis list. No examination or diagnostic interpretation was performed.',
+  'Training-data placeholder only. A clinician must replace or remove it after a real assessment.',
+  r.clinician,
+  (
+    select problem.id from public.patient_problems problem
+     where problem.patient_slug = r.slug
+     order by problem.created_at desc
+     limit 1
+  )
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.patient_diagnoses existing
+   where existing.patient_slug = r.slug
+)
+on conflict (id) do nothing;
+
+-- 5. One completed historical appointment per demo patient, so the visit
 -- timeline is populated. Completed visits do not reserve future room/doctor slots.
 insert into public.appointments (
   id, patient_slug, patient_name, clinician, date, time, duration,
@@ -191,7 +263,7 @@ from dentcare_demo_enrichment_roster r
 where r.ordinal % 5 = 0
 on conflict (id) do nothing;
 
--- 5. A blank draft plan card per patient only when no plan exists. It contains
+-- 6. A blank draft plan card per patient only when no plan exists. It contains
 -- no invented procedure, diagnosis, fee, prescription or treatment instruction.
 insert into public.treatment_plans (
   id, patient_slug, title, total, status, data, created_at, updated_at
@@ -218,7 +290,7 @@ where not exists (
 )
 on conflict (id) do nothing;
 
--- 6. Populate an example odontogram for demo records that do not already
+-- 7. Populate an example odontogram for demo records that do not already
 -- have a chart. All findings are synthetic training examples and the patient
 -- page carries the SYNTHETIC DEMONSTRATION RECORD banner.
 insert into public.dental_charts (patient_slug, chart_data, updated_at)
@@ -273,8 +345,7 @@ select
           'note', 'SYNTHETIC DEMO ONLY — illustrative fissure-sealant marker; not a real finding.'
         )
       )
-    end,
-    'demo', true
+    end
   ),
   now()
 from dentcare_demo_enrichment_roster r
@@ -284,7 +355,7 @@ where not exists (
 )
 on conflict (patient_slug) do nothing;
 
--- 7. Two synthetic radiology assets per demo patient: a posterior bitewing and
+-- 8. Two synthetic radiology assets per demo patient: a posterior bitewing and
 -- a four-view bitewing/periapical/panoramic demonstration sheet. Both binaries
 -- are shared UI examples, NOT patient-specific images or diagnostic evidence.
 insert into public.patient_images (
@@ -309,11 +380,11 @@ select
   'demo-static/' || r.slug || '/demo-radiology-study.webp',
   'SYNTHETIC DEMO ONLY — shared four-view radiology study (not this patient''s X-ray).webp',
   'image/webp',
-  11218
+  11217
 from dentcare_demo_enrichment_roster r
 on conflict do nothing;
 
--- 8. Record the two generic synthetic imaging examples in Investigations.
+-- 9. Record the two generic synthetic imaging examples in Investigations.
 insert into public.patient_investigations (
   id, patient_slug, kind, name, site, reason, urgency, status,
   result, resulted_at, resulted_by, requested_by, created_at
@@ -365,6 +436,9 @@ declare
   investigation_count integer;
   plan_count integer;
   appointment_count integer;
+  chart_count integer;
+  vital_count integer;
+  diagnosis_count integer;
 begin
   select count(*) into demo_count from dentcare_demo_enrichment_roster;
   select count(*) into history_count
@@ -390,6 +464,17 @@ begin
     from public.appointments a
     join dentcare_demo_enrichment_roster r on r.slug = a.patient_slug
    where a.id like 'DEMO-BULK-%';
+  select count(*) into chart_count
+    from public.dental_charts d
+    join dentcare_demo_enrichment_roster r on r.slug = d.patient_slug;
+  select count(*) into vital_count
+    from public.patient_vitals v
+    join dentcare_demo_enrichment_roster r on r.slug = v.patient_slug
+   where v.id like 'DEMO-BULK-VITAL-%';
+  select count(*) into diagnosis_count
+    from public.patient_diagnoses d
+    join dentcare_demo_enrichment_roster r on r.slug = d.patient_slug
+   where d.id like 'DEMO-BULK-DX-%';
 
   raise notice 'Existing demo patients targeted: %', demo_count;
   raise notice 'Patients with medical record rows: %', history_count;
@@ -398,6 +483,9 @@ begin
   raise notice 'Synthetic imaging investigation rows: %', investigation_count;
   raise notice 'Synthetic draft treatment-plan rows: %', plan_count;
   raise notice 'Synthetic historical/missed appointment rows: %', appointment_count;
+  raise notice 'Patients with a dental chart: %', chart_count;
+  raise notice 'Synthetic vital-sign rows: %', vital_count;
+  raise notice 'Synthetic diagnosis examples: %', diagnosis_count;
 end;
 $$;
 
