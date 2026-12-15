@@ -27,10 +27,19 @@ site_url = "http://localhost:8443"
 additional_redirect_urls = [
   "http://127.0.0.1:8443",
   "http://localhost:8443/auth/callback",
-  "http://127.0.0.1:8443/auth/callback"
+  "http://127.0.0.1:8443/auth/callback",
+  "http://localhost:8443/auth/confirm",
+  "http://127.0.0.1:8443/auth/confirm"
 ]
 jwt_expiry = 3600
 enable_signup = true
 
 [functions.manage-staff]
 verify_jwt = true
+
+[auth.email]
+enable_confirmations = true
+
+[auth.email.template.confirmation]
+subject = "Confirm your DentCare account"
+content_path = "./supabase/templates/confirmation.html"
