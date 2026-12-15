@@ -1,0 +1,307 @@
+-- Enrich the EXISTING synthetic/demo patients already in DentCare.
+--
+-- SAFETY:
+--   * Does not create or rename patient rows.
+--   * Only touches patients explicitly marked populated=true, or unmistakable
+--     legacy demo records (DEMO id/slug/email/registered_by marker).
+--   * Does not overwrite any existing medical history, notes, problems,
+--     treatment plans, appointments, investigation results, or uploaded images.
+--   * Adds only clearly-labelled synthetic examples and a shared demo X-ray
+--     asset. The image is NOT a radiograph acquired from or interpreted for
+--     the patient. It must never be used for diagnosis or clinical decisions.
+--   * Run only on DentCare demo/staging, after all migrations and after the
+--     public/demo-xrays/demo-bitewing-posterior.webp asset is deployed.
+--
+-- This script is deliberately separate from migrations and the original
+-- eight-patient sample seed. It enriches as many already-existing demo patients
+-- as are present in this database, without adding more names.
+
+begin;
+
+create temporary table dentcare_demo_enrichment_roster
+on commit drop
+as
+select
+  p.slug,
+  p.id,
+  p.name,
+  coalesce(nullif(btrim(p.clinician), ''), 'Demo clinical team') as clinician,
+  row_number() over (order by p.slug)::integer as ordinal
+from public.patients p
+where
+  p.populated is true
+  or upper(p.id) like 'DEMO-%'
+  or lower(p.slug) like 'demo-%'
+  or lower(coalesce(p.email, '')) like '%@demo.dentcare.invalid'
+  or lower(coalesce(p.registered_by, '')) like '%demo%';
+
+do $$
+declare
+  demo_count integer;
+  protected_count integer;
+begin
+  select count(*) into demo_count from dentcare_demo_enrichment_roster;
+  select count(*) into protected_count
+    from public.patients p
+   where not (
+     p.populated is true
+     or upper(p.id) like 'DEMO-%'
+     or lower(p.slug) like 'demo-%'
+     or lower(coalesce(p.email, '')) like '%@demo.dentcare.invalid'
+     or lower(coalesce(p.registered_by, '')) like '%demo%'
+   );
+
+  if demo_count = 0 then
+    raise exception
+      'No existing demo patients were found. No patient data was changed.';
+  end if;
+
+  raise notice
+    'Enriching % existing demo patients. % non-demo patient rows are protected and will not be changed.',
+    demo_count, protected_count;
+end;
+$$;
+
+-- 1. Medical history placeholder. It is intentionally explicit that this is
+-- synthetic and not patient-reported. Existing medical data is never replaced.
+insert into public.patient_medical_data (
+  patient_slug, allergies, medical_history, alerts, updated_at
+)
+select
+  r.slug,
+  '[]'::jsonb,
+  'SYNTHETIC DEMONSTRATION PROFILE — no patient-reported medical history is supplied by this sample. Replace this placeholder with a clinician-verified history before any care.',
+  'DEMO DATA ONLY — allergies, medicines and medical conditions have not been verified. Confirm directly with the patient before treatment.',
+  now()
+from dentcare_demo_enrichment_roster r
+on conflict (patient_slug) do nothing;
+
+-- 2. Two sample clinical-note timeline entries for each existing demo patient.
+-- They are training/UI examples, not real consultation notes.
+insert into public.clinical_notes (
+  id, patient_slug, date, clinician, title, tag, tone,
+  findings, plan, created_at
+)
+select
+  'DEMO-BULK-NOTE-A-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  to_char(current_date - (35 + r.ordinal), 'DD Mon YYYY'),
+  r.clinician,
+  'SYNTHETIC DEMO — initial examination workflow',
+  'Examination',
+  'blue',
+  E'SYNTHETIC DEMONSTRATION NOTE — not a real patient encounter.\n\nSubjective:\nExample consultation narrative for demonstrating the patient timeline. No symptoms have been verified or attributed to this patient.\n\nObjective:\nExample examination record only. No clinical examination was performed.\n\nAssessment:\nDemonstration placeholder. A treating clinician must enter the actual findings.',
+  'DEMO ONLY — replace with the treating clinician''s verified plan. This sample is not a treatment recommendation.',
+  now() - make_interval(days => 35 + r.ordinal)
+from dentcare_demo_enrichment_roster r
+on conflict (id) do nothing;
+
+insert into public.clinical_notes (
+  id, patient_slug, date, clinician, title, tag, tone,
+  findings, plan, created_at
+)
+select
+  'DEMO-BULK-NOTE-B-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  to_char(current_date - (8 + r.ordinal), 'DD Mon YYYY'),
+  r.clinician,
+  'SYNTHETIC DEMO — follow-up workflow',
+  'Follow-up',
+  'amber',
+  E'SYNTHETIC DEMONSTRATION NOTE — not a real patient encounter.\n\nSubjective:\nExample follow-up timeline entry. No patient-reported change or symptom is being asserted.\n\nObjective:\nFollow-up workflow placeholder; no examination has been performed.\n\nAssessment:\nClinical status has not been assessed. Enter only findings confirmed by the treating team.',
+  'DEMO ONLY — record the actual follow-up decision after clinical review.',
+  now() - make_interval(days => 8 + r.ordinal)
+from dentcare_demo_enrichment_roster r
+on conflict (id) do nothing;
+
+-- 3. An unassigned problem-list placeholder where a demo patient has no problem
+-- entries. It is not a diagnosis and explicitly asks for clinical review.
+insert into public.patient_problems (
+  id, patient_slug, number, title, status, onset_date
+)
+select
+  'DEMO-BULK-PROB-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  coalesce((select max(existing.number) + 1
+              from public.patient_problems existing
+             where existing.patient_slug = r.slug), 1),
+  'DEMO ONLY — baseline assessment pending clinician review (not a diagnosis)',
+  'active',
+  to_char(current_date - (7 + r.ordinal), 'YYYY-MM-DD')
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.patient_problems existing
+   where existing.patient_slug = r.slug
+)
+on conflict do nothing;
+
+-- 4. One completed historical appointment per demo patient, so the visit
+-- timeline is populated. Completed visits do not reserve future room/doctor slots.
+insert into public.appointments (
+  id, patient_slug, patient_name, clinician, date, time, duration,
+  reason, status, location, notes, source, created_at
+)
+select
+  'DEMO-BULK-APPT-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  r.name,
+  r.clinician,
+  current_date - (21 + (r.ordinal * 3)),
+  time '09:00' + (((r.ordinal - 1) % 8) * interval '45 minutes'),
+  30,
+  'Demonstration examination visit',
+  'Completed',
+  null,
+  'SYNTHETIC DEMO DATA — historical timeline example only; this appointment did not take place.',
+  'staff',
+  now() - make_interval(days => 21 + (r.ordinal * 3))
+from dentcare_demo_enrichment_roster r
+on conflict (id) do nothing;
+
+-- Add an example missed visit for every fifth demo patient. The date is today
+-- and the generated slot is in the morning, so the receptionist's No-show
+-- section has examples to display. No-show does not reserve a room or clinician.
+insert into public.appointments (
+  id, patient_slug, patient_name, clinician, date, time, duration,
+  reason, status, location, notes, source, created_at
+)
+select
+  'DEMO-BULK-NOSHOW-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  r.name,
+  r.clinician,
+  current_date,
+  time '09:00' + (((r.ordinal - 1) % 8) * interval '45 minutes'),
+  30,
+  'Demonstration follow-up visit',
+  'No-show',
+  null,
+  'SYNTHETIC DEMO DATA — example missed appointment only; this patient did not actually miss a visit.',
+  'staff',
+  now() - interval '1 hour'
+from dentcare_demo_enrichment_roster r
+where r.ordinal % 5 = 0
+on conflict (id) do nothing;
+
+-- 5. A blank draft plan card per patient only when no plan exists. It contains
+-- no invented procedure, diagnosis, fee, prescription or treatment instruction.
+insert into public.treatment_plans (
+  id, patient_slug, title, total, status, data, created_at, updated_at
+)
+select
+  'DEMO-BULK-PLAN-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  'DEMO ONLY — treatment discussion placeholder',
+  0,
+  'Draft',
+  jsonb_build_object(
+    'demo', true,
+    'notice', 'Synthetic demonstration placeholder. No procedure, diagnosis or fee has been recommended.',
+    'procedures', jsonb_build_array(),
+    'notes', 'Replace only after a real clinician assessment and patient discussion.',
+    'currency', 'EGP'
+  ),
+  now(),
+  now()
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.treatment_plans existing
+   where existing.patient_slug = r.slug
+)
+on conflict (id) do nothing;
+
+-- 6. Attach one existing bundled synthetic bitewing image to each demo patient's
+-- imaging gallery. The storage path is unique per patient, but the binary asset is
+-- shared and prominently identified as a generic, non-patient-specific example.
+insert into public.patient_images (
+  id, patient_slug, storage_path, original_name, mime_type, file_size
+)
+select
+  'DEMO-BULK-IMG-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  'demo-static/' || r.slug || '/demo-bitewing-posterior.webp',
+  'SYNTHETIC DEMO ONLY — shared bitewing UI sample (not this patient''s X-ray).webp',
+  'image/webp',
+  14320
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.patient_images existing
+   where existing.patient_slug = r.slug
+     and existing.storage_path like 'demo-static/%'
+)
+on conflict do nothing;
+
+-- 7. Pair that gallery example with a completed imaging-request entry so the
+-- Investigations panel and Imaging gallery are connected in the sample workflow.
+insert into public.patient_investigations (
+  id, patient_slug, kind, name, site, reason, urgency, status,
+  result, resulted_at, resulted_by, requested_by, created_at
+)
+select
+  'DEMO-BULK-INV-' || substr(md5(r.slug), 1, 12),
+  r.slug,
+  'radiograph',
+  'SYNTHETIC DEMONSTRATION — posterior bitewing example',
+  'Posterior teeth · generic example',
+  'Populate the imaging workflow for a demo patient record.',
+  'routine',
+  'completed',
+  'Shared synthetic UI sample only. This image was not acquired from this patient, has not been interpreted, and is not for diagnosis.',
+  now() - make_interval(days => 5 + r.ordinal),
+  'DentCare demo dataset',
+  'DentCare demo dataset',
+  now() - make_interval(days => 5 + r.ordinal)
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.patient_investigations existing
+   where existing.patient_slug = r.slug
+     and existing.kind = 'radiograph'
+)
+on conflict (id) do nothing;
+
+do $$
+declare
+  demo_count integer;
+  history_count integer;
+  note_count integer;
+  image_count integer;
+  investigation_count integer;
+  plan_count integer;
+  appointment_count integer;
+begin
+  select count(*) into demo_count from dentcare_demo_enrichment_roster;
+  select count(*) into history_count
+    from public.patient_medical_data m
+    join dentcare_demo_enrichment_roster r on r.slug = m.patient_slug;
+  select count(*) into note_count
+    from public.clinical_notes n
+    join dentcare_demo_enrichment_roster r on r.slug = n.patient_slug
+   where n.id like 'DEMO-BULK-NOTE-%';
+  select count(*) into image_count
+    from public.patient_images i
+    join dentcare_demo_enrichment_roster r on r.slug = i.patient_slug
+   where i.storage_path like 'demo-static/%';
+  select count(*) into investigation_count
+    from public.patient_investigations i
+    join dentcare_demo_enrichment_roster r on r.slug = i.patient_slug
+   where i.id like 'DEMO-BULK-INV-%';
+  select count(*) into plan_count
+    from public.treatment_plans t
+    join dentcare_demo_enrichment_roster r on r.slug = t.patient_slug
+   where t.id like 'DEMO-BULK-PLAN-%';
+  select count(*) into appointment_count
+    from public.appointments a
+    join dentcare_demo_enrichment_roster r on r.slug = a.patient_slug
+   where a.id like 'DEMO-BULK-%';
+
+  raise notice 'Existing demo patients targeted: %', demo_count;
+  raise notice 'Patients with medical record rows: %', history_count;
+  raise notice 'Synthetic timeline notes: %', note_count;
+  raise notice 'Synthetic imaging gallery rows: %', image_count;
+  raise notice 'Synthetic imaging investigation rows: %', investigation_count;
+  raise notice 'Synthetic draft treatment-plan rows: %', plan_count;
+  raise notice 'Synthetic historical/missed appointment rows: %', appointment_count;
+end;
+$$;
+
+commit;
