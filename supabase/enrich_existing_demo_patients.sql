@@ -210,7 +210,73 @@ where not exists (
 )
 on conflict (id) do nothing;
 
--- 6. Attach one existing bundled synthetic bitewing image to each demo patient's
+-- 6. Populate an example odontogram for demo records that do not already
+-- have a chart. All findings are synthetic training examples and the patient
+-- page carries the SYNTHETIC DEMONSTRATION RECORD banner.
+insert into public.dental_charts (patient_slug, chart_data, updated_at)
+select
+  r.slug,
+  jsonb_build_object(
+    'version', '2.22',
+    'globals', jsonb_build_object(
+      'wisdomVisible', true,
+      'showBase', true,
+      'occlusalVisible', false,
+      'showHealthyPulp', true,
+      'edentulous', false
+    ),
+    'teeth',
+    case (r.ordinal % 3)
+      when 0 then jsonb_build_object(
+        '16', jsonb_build_object(
+          'caries', jsonb_build_array('occlusal'),
+          'cariesSeverity', jsonb_build_object('occlusal', 2),
+          'radiographicDepth', jsonb_build_object('occlusal', 'E1'),
+          'note', 'SYNTHETIC DEMO ONLY — illustrative occlusal surface marker; not a real finding.'
+        ),
+        '26', jsonb_build_object(
+          'fillingMaterial', 'composite',
+          'fillingSurfaces', jsonb_build_array('occlusal'),
+          'fillingSurfaceMaterials', jsonb_build_object('occlusal', 'composite'),
+          'note', 'SYNTHETIC DEMO ONLY — illustrative composite restoration; not a real finding.'
+        )
+      )
+      when 1 then jsonb_build_object(
+        '36', jsonb_build_object(
+          'fillingMaterial', 'composite',
+          'fillingSurfaces', jsonb_build_array('occlusal', 'distal'),
+          'fillingSurfaceMaterials', jsonb_build_object('occlusal', 'composite', 'distal', 'composite'),
+          'note', 'SYNTHETIC DEMO ONLY — illustrative two-surface restoration; not a real finding.'
+        ),
+        '46', jsonb_build_object(
+          'calculus', true,
+          'note', 'SYNTHETIC DEMO ONLY — illustrative calculus marker; not a real finding.'
+        )
+      )
+      else jsonb_build_object(
+        '14', jsonb_build_object(
+          'caries', jsonb_build_array('mesial'),
+          'cariesSeverity', jsonb_build_object('mesial', 3),
+          'radiographicDepth', jsonb_build_object('mesial', 'E2'),
+          'note', 'SYNTHETIC DEMO ONLY — illustrative proximal surface marker; not a real finding.'
+        ),
+        '24', jsonb_build_object(
+          'fissureSealing', true,
+          'note', 'SYNTHETIC DEMO ONLY — illustrative fissure-sealant marker; not a real finding.'
+        )
+      )
+    end,
+    'demo', true
+  ),
+  now()
+from dentcare_demo_enrichment_roster r
+where not exists (
+  select 1 from public.dental_charts existing
+   where existing.patient_slug = r.slug
+)
+on conflict (patient_slug) do nothing;
+
+-- 7. Attach one existing bundled synthetic bitewing image to each demo patient's
 -- imaging gallery. The storage path is unique per patient, but the binary asset is
 -- shared and prominently identified as a generic, non-patient-specific example.
 insert into public.patient_images (
@@ -231,7 +297,7 @@ where not exists (
 )
 on conflict do nothing;
 
--- 7. Pair that gallery example with a completed imaging-request entry so the
+-- 8. Pair that gallery example with a completed imaging-request entry so the
 -- Investigations panel and Imaging gallery are connected in the sample workflow.
 insert into public.patient_investigations (
   id, patient_slug, kind, name, site, reason, urgency, status,
