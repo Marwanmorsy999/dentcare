@@ -200,7 +200,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create or replace function private.link_patient_account()
 returns trigger
