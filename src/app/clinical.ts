@@ -422,6 +422,7 @@ const RULES: Rule[] = [
   { when: NSAIDS, with: ["methotrexate"], level: "block", message: "can cause methotrexate toxicity" },
   { when: ["trimethoprim", "sulfamethoxazole", "bactrim", "septrin", "co-trimoxazole"], with: ["methotrexate", "warfarin"], level: "block", message: "can cause toxicity or bleeding" },
   { when: OPIOIDS, with: SEDATIVES, level: "block", message: "together can slow breathing dangerously" },
+  { when: NSAIDS, with: NSAIDS, level: "warn", message: "doubles up on anti-inflammatories, raising stomach and kidney risk" },
   { when: NSAIDS, with: ACE_ARB, level: "warn", message: "can weaken blood-pressure control and strain the kidneys" },
   { when: NSAIDS, with: ["prednisolone", "prednisone", "dexamethasone", "hydrocortisone"], level: "warn", message: "raises the risk of stomach bleeding" },
 ]
@@ -436,12 +437,20 @@ export function interactionAlerts(medication: string, currentMedicines: string):
   const out: RxAlert[] = []
   for (const rule of RULES) {
     if (!hasAny(drug, rule.when)) continue
-    const hit = rule.with.find((w) => current.includes(w))
+    const hit = rule.with.find((w) => current.includes(w) && !drug.includes(w)) // never flag a drug against itself
     if (!hit) continue
-    if (drug.includes(hit)) continue // never flag a drug against itself
     out.push({ level: rule.level, kind: "interaction", message: `${medication.trim()} with ${hit} (on the patient's medicines) ${rule.message}.` })
   }
   return out
+}
+
+export const DRUG_NAMES = [...new Set(RULES.flatMap((r) => [...r.when, ...r.with]))].sort()
+
+/** Interaction alerts between two medicines, whichever order they are typed in. */
+export function checkPair(first: string, second: string): RxAlert[] {
+  const forward = interactionAlerts(first, second)
+  const found = forward.length ? forward : interactionAlerts(second, first)
+  return found.map((a) => ({ ...a, message: a.message.replace(" (on the patient's medicines)", "") }))
 }
 
 /** Same drug already prescribed to this patient in the last two weeks. */

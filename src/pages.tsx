@@ -1,3 +1,4 @@
+import { InteractionChecker } from "./features/interactions"
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { BrandMark } from "./components/BrandLogo"
 import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router"
@@ -3639,6 +3640,7 @@ export function Prescriptions() {
   return (
     <>
       <PageTitle title="Prescriptions" subtitle="Prescriptions / Issue and review medication" action={<Button variant="secondary" onClick={() => navigate("/patients")}><Users size={16} /> Patients</Button>} />
+      <InteractionChecker />
       {error && <Notice tone="danger">{error}</Notice>}
       {saved && <Notice tone="success">Prescription saved to the patient record.</Notice>}
       {canIssue ? (
