@@ -5,13 +5,13 @@
  *  On by default. Set VITE_PRESENTATION_MODE=off to hide the buttons, or delete the
  *  presentation-login function in Supabase to stop it working at all. */
 
-export type PresentationRole = { role: "admin" | "dentist" | "receptionist" | "patient"; label: string }
+export type PresentationRole = { role: "admin" | "dentist" | "receptionist" | "patient"; label: string; about: string }
 
 export const PRESENTATION_ROLES: PresentationRole[] = [
-  { role: "admin", label: "Admin" },
-  { role: "dentist", label: "Dentist" },
-  { role: "receptionist", label: "Receptionist" },
-  { role: "patient", label: "Patient" },
+  { role: "admin", label: "Admin", about: "Manage staff, settings and reports" },
+  { role: "dentist", label: "Dentist", about: "Patients, charts, X-rays and prescriptions" },
+  { role: "receptionist", label: "Receptionist", about: "Bookings, check-in and billing" },
+  { role: "patient", label: "Patient", about: "Own appointments and records" },
 ]
 
 export const isPresentationEnabled = (flag: string | undefined) => (flag ?? "").trim().toLowerCase() !== "off"

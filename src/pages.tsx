@@ -409,6 +409,24 @@ export function Login() {
             {isDark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
         </header>
+        {presentationMode && (
+          <div className="demo-panel" role="group" aria-label="Sign in">
+            <h2>Sign in</h2>
+            <p>Choose an account. No password needed.</p>
+            <div className="demo-buttons">
+              {PRESENTATION_ROLES.map((item) => (
+                <button key={item.role} type="button" disabled={submitting} onClick={() => void logIn("", "", item.role)}>
+                  <b>{item.label}</b>
+                  <small>{item.about}</small>
+                </button>
+              ))}
+            </div>
+            {submitting && <p role="status">Signing in…</p>}
+            {authError && <Notice tone="danger">{authError}</Notice>}
+          </div>
+        )}
+        <details className="login-email" open={!presentationMode}>
+          <summary hidden={!presentationMode}>Sign in with email or create an account</summary>
         <form
           className="login-form"
           onSubmit={(e) => {
@@ -468,7 +486,7 @@ export function Login() {
               Forgot password?
             </button>
           </div>
-          {authError && <Notice tone="danger">{authError}</Notice>}
+          {!presentationMode && authError && <Notice tone="danger">{authError}</Notice>}
           <Button type="submit" className="wide" disabled={submitting}>
             {submitting ? "Signing in…" : "Log in"} <ArrowRight size={17} />
           </Button>
@@ -482,19 +500,7 @@ export function Login() {
             </Link>
           </p>
         </form>
-        {presentationMode && (
-          <div className="demo-panel" role="group" aria-label="Presentation mode">
-            <strong>Presentation mode</strong>
-            <small>Pick a role to enter with one click. No email or password needed.</small>
-            <div className="demo-buttons">
-              {PRESENTATION_ROLES.map((item) => (
-                <button key={item.role} type="button" disabled={submitting} onClick={() => void logIn("", "", item.role)}>
-                  <b>{item.label}</b>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        </details>
         <footer className="login-side-foot">
           <span>Access is restricted and activity is logged.</span>
           <span>DentCare © {new Date().getFullYear()}</span>
