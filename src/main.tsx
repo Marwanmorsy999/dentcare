@@ -22,3 +22,5 @@ function SetupRequired() {
 }
 
 ReactDOM.createRoot(root).render(<React.StrictMode>{isSupabaseConfigured ? <App /> : <SetupRequired />}</React.StrictMode>)
+
+if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => undefined)

@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Check, Plus, X } from "lucide-react"
 import { Button, Card, Field, Notice, PageTitle, SelectField } from "../components/ui"
+import { currentPosition } from "../app/notify"
 import { CURRENCIES, DAY_KEYS, DAY_NAMES, DEFAULTS, savePractice, usePractice, type PracticeSettings } from "../app/practice"
 
 const TIMES = Array.from({ length: 29 }, (_, i) => {
@@ -66,6 +67,8 @@ export function PracticeSettingsPage() {
               <Field label="Phone" value={s.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+20 10 0000 0000" />
               <Field label="Email" type="email" value={s.email} onChange={(e) => set("email", e.target.value)} placeholder="reception@yourpractice.com" />
               <Field label="Address" value={s.address} onChange={(e) => set("address", e.target.value)} placeholder="Street, area, city" />
+              <Field label="Clinic location (latitude, longitude)" value={s.location} onChange={(e) => set("location", e.target.value)} placeholder="Paste from Google Maps" />
+              <button type="button" className="text-link" onClick={() => void currentPosition().then((p) => p && set("location", `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`))}>I am at the clinic: use my current location</button>
             </div>
           </Card>
           <Card>

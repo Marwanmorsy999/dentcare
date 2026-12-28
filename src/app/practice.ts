@@ -11,6 +11,8 @@ export type PracticeSettings = {
   phone: string
   email: string
   address: string
+  /** "latitude, longitude" of the clinic, used to show distance. */
+  location: string
   currency: string
   defaultDuration: number
   clinicians: string[]
@@ -37,6 +39,7 @@ export const DEFAULTS: PracticeSettings = {
   phone: "",
   email: "",
   address: "",
+  location: "",
   currency: "EGP",
   defaultDuration: 30,
   clinicians: [],

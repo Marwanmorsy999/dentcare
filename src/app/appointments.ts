@@ -2,6 +2,7 @@
  *  patient headers, portal, requests) reads from here, so a booking made
  *  anywhere shows up everywhere. The database is the source of truth; nothing
  *  is kept in browser storage. */
+import { askToNotify, notifySession } from "./notify"
 import { useSyncExternalStore } from "react"
 import { fetchAll, supabase } from "../lib/supabase"
 import { addMinutes, dayLabel, nowHM, todayISO } from "./clock"
@@ -103,12 +104,14 @@ export async function addAppointment(input: Omit<Appointment, "id" | "createdAt"
     id: "APPT-" + crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   }
+  askToNotify()
   try {
     const { data } = await supabase.from("appointments").insert(toRow(appt))
     if (!Array.isArray(data) || data.length !== 1) {
       throw new Error("Appointment was not confirmed by the database.")
     }
     commit([appt, ...items])
+    void notifySession(appt)
     return appt
   } catch (error) {
     const friendly = friendlyScheduleError(error)
