@@ -96,6 +96,7 @@ export const router = createBrowserRouter([
       { path: "billing/:invoiceId", ...page("InvoiceDetail") },
       { path: "imaging", ...page("Imaging") },
       { path: "prescriptions", ...page("Prescriptions") },
+      { path: "clinic-tools", lazy: async () => ({ Component: (await import("../features/clinictools")).ClinicTools }) },
       { path: "reports", ...page("ReportsPage") },
       { path: "admin/users", ...adminPage("ManageUsers") },
       { path: "admin/roles", ...adminPage("AccessRoles") },
