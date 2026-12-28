@@ -18,6 +18,18 @@ export function distanceKm(a: Point, b: Point) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+/** Road distance and time from the public OSRM router (no live traffic). Null if it cannot be reached. */
+export async function drivingRoute(from: Point, to: Point): Promise<{ km: number; minutes: number } | null> {
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    const route = (await res.json())?.routes?.[0]
+    return route ? { km: route.distance / 1000, minutes: Math.round(route.duration / 60) } : null
+  } catch {
+    return null
+  }
+}
+
 export function currentPosition(): Promise<Point | null> {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null)
@@ -52,8 +64,11 @@ export async function notifySession(session: { patientName?: string; date: strin
   try {
     const clinic = parsePoint(getPractice().location)
     const here = clinic ? await currentPosition() : null
+    const road = clinic && here ? await drivingRoute(here, clinic) : null
     const distance = !clinic
       ? "Clinic location is not set yet."
+      : road
+        ? `Drive to the clinic: ${road.km.toFixed(1)} km, about ${road.minutes} min.`
       : here
         ? `You are ${distanceKm(here, clinic).toFixed(1)} km from the clinic (straight line).`
         : "Allow location to see your distance."
