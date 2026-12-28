@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase"
 import { useAppointments } from "../app/appointments"
 import { allergyConflicts, decodeHistory, interactionAlerts } from "../app/clinical"
 import { whatsappLink } from "../app/frontdesk"
+import { Scans } from "./scans"
 
 type Row = Record<string, any>
 
@@ -67,6 +68,8 @@ export function ClinicTools() {
           )
         })}
       </section>
+
+      <Scans patient={patient} />
 
       <section>
         <h2>Tomorrow’s reminders</h2>
