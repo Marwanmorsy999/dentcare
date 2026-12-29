@@ -113,6 +113,7 @@ import { recallDue } from "./app/frontdesk"
 import { COMMON_ORDERS, CORRECTION_TAG, filterNotes, NOTE_TYPES, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
 
 export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
+export { AssistantPage, AdvisorPage } from "./features/ai"
 
 function downloadTextFile(fileName: string, content: string) {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" })

@@ -37,3 +37,6 @@ enable_signup = true
 
 [functions.manage-staff]
 verify_jwt = true
+
+[functions.ai-assistant]
+verify_jwt = true

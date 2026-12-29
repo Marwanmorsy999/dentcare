@@ -26,6 +26,8 @@ import {
   LockKeyhole,
   PanelLeft,
   PanelLeftClose,
+  Sparkles,
+  Lightbulb,
   X,
 } from "lucide-react"
 import { useTheme } from "../app/theme"
@@ -69,6 +71,8 @@ const icons = {
   profile: Users,
   notes: FileText,
   stethoscope: Stethoscope,
+  assistant: Sparkles,
+  advisor: Lightbulb,
 }
 const nav: Record<
   Role,
@@ -90,6 +94,8 @@ const nav: Record<
     { label: "Imaging", to: "/imaging", icon: "imaging" },
     { label: "Billing", to: "/billing", icon: "billing" },
     { label: "Reports", to: "/reports", icon: "reports" },
+    { label: "AI Assistant", to: "/assistant", icon: "assistant" },
+    { label: "Doctor Advisor", to: "/advisor", icon: "advisor" },
     { label: "Settings", to: "/settings", icon: "settings" },
   ],
   hygienist: [
@@ -100,6 +106,7 @@ const nav: Record<
     { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
+    { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
   receptionist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
@@ -107,8 +114,10 @@ const nav: Record<
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Billing", to: "/billing", icon: "billing" },
+    { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
   admin: [
+    { label: "AI Assistant", to: "/assistant", icon: "assistant" },
     { label: "Manage Users", to: "/admin/users", icon: "users" },
     { label: "Access & roles", to: "/admin/roles", icon: "access" },
     { label: "Audit log", to: "/admin/audit", icon: "audit" },
@@ -121,6 +130,7 @@ const nav: Record<
     { label: "My appointments", to: "/my/appointments", icon: "myAppointments" },
     { label: "Request appointment", to: "/my/request-appointment", icon: "request" },
     { label: "My treatment plan", to: "/my/treatment-plan", icon: "myPlan" },
+    { label: "Ask about my care", to: "/my/assistant", icon: "assistant" },
     { label: "My profile", to: "/my/profile", icon: "profile" },
   ],
 }
