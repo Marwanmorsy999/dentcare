@@ -1,8 +1,8 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Check, Plus, X } from "lucide-react"
 import { Button, Card, Field, Notice, PageTitle, SelectField } from "../components/ui"
 import { currentPosition } from "../app/notify"
-import { CURRENCIES, DAY_KEYS, DAY_NAMES, DEFAULTS, savePractice, usePractice, type PracticeSettings } from "../app/practice"
+import { CURRENCIES, DAY_KEYS, DAY_NAMES, DEFAULTS, getPractice, savePractice, usePractice, type PracticeSettings } from "../app/practice"
 
 const TIMES = Array.from({ length: 29 }, (_, i) => {
   const mins = 6 * 60 + i * 30
@@ -17,6 +17,10 @@ export function PracticeSettingsPage() {
   const [saving, setSaving] = useState(false)
   const [newClinician, setNewClinician] = useState("")
   const dirty = JSON.stringify(s) !== JSON.stringify(saved)
+  // Follow server-side updates (e.g. directory changes) unless the user is mid-edit.
+  useEffect(() => {
+    setS((current) => (JSON.stringify(current) === JSON.stringify(saved) ? saved : current))
+  }, [saved])
   const set = <K extends keyof PracticeSettings>(k: K, v: PracticeSettings[K]) => {
     setS((x) => ({ ...x, [k]: v }))
     setNotice(false)
@@ -41,8 +45,10 @@ export function PracticeSettingsPage() {
               setSaveError("")
               try {
                 await savePractice({ ...s, name: s.name.trim() || DEFAULTS.name })
+                setS(getPractice())
                 setNotice(true)
               } catch (error) {
+                setNotice(false)
                 setSaveError(error instanceof Error ? error.message : "Settings could not be saved.")
               } finally {
                 setSaving(false)

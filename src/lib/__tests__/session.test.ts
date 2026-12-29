@@ -70,3 +70,59 @@ describe("signed-in session storage", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 })
+
+describe("email confirmation and password reset requests", () => {
+  type Call = { url: string; body: any; method?: string }
+  function recordFetch() {
+    const calls: Call[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), body: init.body ? JSON.parse(String(init.body)) : null, method: init.method })
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify(token) }
+    }))
+    return calls
+  }
+
+  it("passes email_redirect_to when signing up", async () => {
+    const calls = recordFetch()
+    const supabase = await client()
+    await supabase.auth.signUp("A@B.com", "pw", "A", "https://dentcare.vercel.app/auth/callback")
+    expect(calls[0].url).toContain("/auth/v1/signup")
+    expect(calls[0].body.email_redirect_to).toBe("https://dentcare.vercel.app/auth/callback")
+    expect(calls[0].body.email).toBe("a@b.com")
+  })
+
+  it("defaults password reset redirect to /reset-password", async () => {
+    const calls = recordFetch()
+    const supabase = await client()
+    await supabase.auth.resetPasswordForEmail("A@B.com")
+    expect(calls[0].url).toContain("/auth/v1/recover")
+    expect(calls[0].body.redirect_to).toBe(`${window.location.origin}/reset-password`)
+  })
+
+  it("resends signup confirmation", async () => {
+    const calls = recordFetch()
+    const supabase = await client()
+    await supabase.auth.resendConfirmation("A@B.com")
+    expect(calls[0].url).toContain("/auth/v1/resend")
+    expect(calls[0].body).toEqual({ type: "signup", email: "a@b.com" })
+  })
+
+  it("writes a tab-scoped session for verifyOtp and setSession", async () => {
+    recordFetch()
+    const supabase = await client()
+    await supabase.auth.verifyOtp("hash123", "email")
+    expect(sessionStorage.getItem(KEY)).toContain("a1")
+    expect(localStorage.getItem(KEY)).toBeNull()
+    await supabase.auth.setSession("a1", "r1")
+    expect(sessionStorage.getItem(KEY)).toContain("a1")
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it("updates the password on the current session", async () => {
+    const calls = recordFetch()
+    const supabase = await client()
+    await supabase.auth.updateUser("new-password-123")
+    expect(calls[0].url).toContain("/auth/v1/user")
+    expect(calls[0].body).toEqual({ password: "new-password-123" })
+  })
+})

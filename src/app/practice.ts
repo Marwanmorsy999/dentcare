@@ -47,11 +47,20 @@ export const DEFAULTS: PracticeSettings = {
 }
 
 let settings: PracticeSettings = DEFAULTS
+/** Active clinician accounts discovered from the directory. Displayed, but never written back into practice_settings. */
+let directoryClinicians: string[] = []
+/** Stable snapshot for useSyncExternalStore: recomputed only when settings or the directory change. */
+let snapshot: PracticeSettings = { ...DEFAULTS, clinicians: [] }
 const listeners = new Set<() => void>()
 
-export const getPractice = () => settings
+export const getPractice = (): PracticeSettings => snapshot
+
+function rebuildSnapshot() {
+  snapshot = { ...settings, clinicians: mergeClinicians(directoryClinicians, settings.clinicians) }
+}
 
 function emitPracticeChange() {
+  rebuildSnapshot()
   listeners.forEach((l) => l())
 }
 
@@ -75,13 +84,21 @@ export async function refreshPractice() {
   const row = Array.isArray(data) ? data[0] : null
   if (row?.data && typeof row.data === "object") {
     const next = row.data as Partial<PracticeSettings>
-    settings = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...(next.hours ?? {}) } }
+    settings = {
+      ...DEFAULTS,
+      ...next,
+      clinicians: Array.isArray(next.clinicians) ? next.clinicians : [],
+      hours: { ...DEFAULTS.hours, ...(next.hours ?? {}) },
+    }
+  } else {
+    settings = { ...DEFAULTS, hours: { ...DEFAULTS.hours } }
   }
   // Every active dentist and hygienist account is a bookable doctor, with no list to maintain.
   try {
     const accounts = await supabase.rpc("clinician_directory", {})
-    const names = (Array.isArray(accounts) ? accounts : (accounts as any)?.data ?? []).map((r: any) => r?.name)
-    settings = { ...settings, clinicians: mergeClinicians(names, settings.clinicians) }
+    directoryClinicians = (Array.isArray(accounts) ? accounts : (accounts as any)?.data ?? [])
+      .map((r: any) => String(r?.name ?? "").trim())
+      .filter(Boolean)
   } catch {
     /* the saved list still works */
   }
@@ -89,9 +106,26 @@ export async function refreshPractice() {
 }
 
 export async function savePractice(next: PracticeSettings) {
-  const normalized = { ...DEFAULTS, ...next, hours: { ...DEFAULTS.hours, ...next.hours } }
-  const { data } = await supabase.from("practice_settings").upsert({ id: true, data: normalized })
-  if (!Array.isArray(data) || data.length !== 1) throw new Error("Practice settings were not confirmed by the database.")
+  // Only manually configured clinicians belong in practice_settings: directory-derived
+  // names are live account data and would otherwise be frozen (and unremovable) on save.
+  const isDirectoryName = (name: string) =>
+    directoryClinicians.some((d) => d.trim().toLowerCase() === name.trim().toLowerCase())
+  const normalized = {
+    ...DEFAULTS,
+    ...next,
+    clinicians: next.clinicians.filter((c) => !isDirectoryName(c)),
+    hours: { ...DEFAULTS.hours, ...next.hours },
+  }
+  try {
+    const { data } = await supabase.from("practice_settings").upsert({ id: true, data: normalized })
+    if (!Array.isArray(data) || data.length !== 1) throw new Error("Practice settings were not confirmed by the database.")
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Clinic settings could not be saved."
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("dentcare-data-error", { detail: message }))
+    }
+    throw error
+  }
   settings = normalized
   emitPracticeChange()
 }

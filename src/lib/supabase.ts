@@ -104,10 +104,15 @@ async function request<T = unknown>(
 }
 
 export const auth = {
-  async signUp(email: string, password: string, displayName = "") {
+  async signUp(email: string, password: string, displayName = "", emailRedirectTo?: string) {
     const data = await request<any>("/auth/v1/signup", {
       method: "POST",
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password, data: { display_name: displayName } }),
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+        data: { display_name: displayName },
+        ...(emailRedirectTo ? { email_redirect_to: emailRedirectTo } : {}),
+      }),
     })
     if (data?.access_token) writeSession(normalizeSession(data))
     return data
@@ -156,10 +161,55 @@ export const auth = {
     }
   },
   async resetPasswordForEmail(email: string, redirectTo?: string) {
+    const target = redirectTo ?? (typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined)
     await request("/auth/v1/recover", {
       method: "POST",
-      body: JSON.stringify({ email: email.trim().toLowerCase(), ...(redirectTo ? { redirect_to: redirectTo } : {}) }),
+      body: JSON.stringify({ email: email.trim().toLowerCase(), ...(target ? { redirect_to: target } : {}) }),
     })
+  },
+  async resendConfirmation(email: string) {
+    await request("/auth/v1/resend", {
+      method: "POST",
+      body: JSON.stringify({ type: "signup", email: email.trim().toLowerCase() }),
+    })
+  },
+  /** Exchanges a refresh/session token from an email confirmation link for a browser-tab session. */
+  async setSession(accessToken: string, refreshToken: string) {
+    const data = await request<any>("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      skipRefresh: true,
+    })
+    if (!data?.access_token) throw new Error("This sign-in link could not be verified.")
+    const session = normalizeSession(data)
+    writeSession(session, false)
+    return session
+  },
+  async verifyOtp(tokenHash: string, type: string) {
+    const data = await request<any>("/auth/v1/verify", {
+      method: "POST",
+      body: JSON.stringify({ token_hash: tokenHash, type }),
+      skipRefresh: true,
+    })
+    if (data?.access_token) writeSession(normalizeSession(data), false)
+    return data
+  },
+  async updateUser(password: string) {
+    try {
+      return await request<SupabaseUser>("/auth/v1/user", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      })
+    } catch (error) {
+      // Some GoTrue deployments accept only PUT on /user.
+      if (error instanceof Error && /405|method not allowed/i.test(error.message)) {
+        return request<SupabaseUser>("/auth/v1/user", {
+          method: "PUT",
+          body: JSON.stringify({ password }),
+        })
+      }
+      throw error
+    }
   },
 }
 
