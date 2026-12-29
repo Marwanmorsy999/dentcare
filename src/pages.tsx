@@ -1937,7 +1937,7 @@ export function CreateTreatmentPlan() {
       <PatientHeader patient={patient} active="Treatment plan" />
       {saved && <Notice tone="success">Treatment plan saved.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
-      {aiNotice && <Notice tone="warning"><strong>AI draft plan.</strong> {aiNotice} Nothing is saved until you press Save draft or Create plan.</Notice>}
+      {aiNotice && <Notice tone="warning">{aiNotice} Nothing is saved until you press Save draft or Create plan.</Notice>}
       <div className="content-grid wide-left" key={patient.slug}>
         <Card>
           <SectionHead title="Plan details" action={canDraftWithAi ? (aiBusy ? "Drafting…" : "Draft with AI") : undefined} onAction={canDraftWithAi ? () => void draftWithAi() : undefined} />
