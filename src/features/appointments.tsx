@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useNavigate } from "react-router"
+import { Link, useNavigate, useSearchParams } from "react-router"
 import { CalendarDays, Check, ChevronRight, Plus, X } from "lucide-react"
 import { Badge, Button, Card, Field, Notice, PageTitle, SelectField } from "../components/ui"
 import {
@@ -348,7 +348,9 @@ export function Appointments() {
   const navigate = useNavigate()
   const list = useAppointments()
   const now = useNow()
-  const [tab, setTab] = useState<AgendaTab>("today")
+  const [params] = useSearchParams()
+  const wantedTab = params.get("tab")
+  const [tab, setTab] = useState<AgendaTab>(wantedTab === "requests" || wantedTab === "upcoming" || wantedTab === "history" ? wantedTab : "today")
   const [editing, setEditing] = useState<Appointment | null>(null)
   const [notice, setNotice] = useState("")
   const today = todayISO()

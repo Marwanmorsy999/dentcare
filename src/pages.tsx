@@ -340,15 +340,17 @@ function StatCard({
   label,
   hint,
   tone,
+  to,
 }: {
   icon: typeof Users
   value: string
   label: string
   hint: string
   tone: string
+  to?: string
 }) {
-  return (
-    <Card className="stat">
+  const body = (
+    <>
       <span className={`stat-icon ${tone}`}>
         <Icon size={21} />
       </span>
@@ -357,8 +359,17 @@ function StatCard({
         <span>{label}</span>
         <small>{hint}</small>
       </div>
-    </Card>
+      {to && <ChevronRight size={18} className="stat-arrow" aria-hidden="true" />}
+    </>
   )
+  if (to) {
+    return (
+      <Link to={to} className="card stat stat-link" aria-label={`${label}: ${value}. Open`}>
+        {body}
+      </Link>
+    )
+  }
+  return <Card className="stat">{body}</Card>
 }
 
 export function Login() {
@@ -661,6 +672,10 @@ export function Dashboard() {
         .schedule-empty svg { color: var(--blue); margin-bottom: 4px; }
         .treatment-progress { align-items: center; }
         .treatment-progress b { font-variant-numeric: tabular-nums; }
+        .stat-link { color: inherit; text-decoration: none; cursor: pointer; }
+        .stat-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+        .stat-arrow { margin-left: auto; color: var(--muted); flex-shrink: 0; transition: transform .18s ease, color .18s ease; }
+        .stat-link:hover .stat-arrow { color: var(--blue); transform: translateX(3px); }
       `}</style>
       <div className="dashboard-welcome">
         <PageTitle
@@ -680,6 +695,7 @@ export function Dashboard() {
           label={myClinician ? "My appointments today" : "Appointments today"}
           hint={nextToday ? `Next at ${nextToday.time}` : todays.length ? "All done for today" : "None booked"}
           tone="green"
+          to="/appointments"
         />
         {canSeePlans && (
           <StatCard
@@ -688,6 +704,7 @@ export function Dashboard() {
             label="Active treatment plans"
             hint={planCount === 1 ? "1 patient in treatment" : `${planCount} patients in treatment`}
             tone="purple"
+            to="/treatment-plans"
           />
         )}
         <StatCard
@@ -696,6 +713,7 @@ export function Dashboard() {
           label="Requests awaiting review"
           hint={pending.length ? "Not yet booked" : "Nothing waiting"}
           tone="amber"
+          to="/appointments?tab=requests"
         />
       </div>
       <div className="dashboard-grid">
