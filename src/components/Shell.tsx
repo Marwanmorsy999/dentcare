@@ -107,8 +107,6 @@ const nav: Record<
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Billing", to: "/billing", icon: "billing" },
-    { label: "Drug reference", to: "/prescriptions", icon: "prescriptions" },
-    { label: "Settings", to: "/settings", icon: "settings" },
   ],
   admin: [
     { label: "Manage Users", to: "/admin/users", icon: "users" },
@@ -364,7 +362,7 @@ export function AppShell() {
     {
       label: "Prescriptions and drug reference",
       route: "/prescriptions",
-      roles: ["dentist", "hygienist", "receptionist"],
+      roles: ["dentist", "hygienist"],
       keywords: "medication interaction checker formulary drugs",
     },
     {
