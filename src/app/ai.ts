@@ -1,7 +1,7 @@
 import { supabase } from "../lib/supabase"
 
 /** AI helpers. The server function picks what data each role may read. */
-export type AiRole = "admin" | "dentist" | "hygienist" | "receptionist" | "patient"
+export type AiRole = "admin" | "dentist" | "receptionist" | "patient"
 
 export type AssistantActionResult = {
   type: string
@@ -46,12 +46,6 @@ const QUESTIONS: Record<AiRole, string[]> = {
     "Which accepted treatment plans are not scheduled yet?",
     "Book a 30 minute follow-up for Youssef Gaber tomorrow at 10:00",
     "Add a clinical note for Youssef Gaber: reviewed today, no new complaints",
-    "Which lab orders are due soon?",
-  ],
-  hygienist: [
-    "Which patients have allergies or alerts?",
-    "Add a clinical note for Youssef Gaber: oral hygiene reviewed",
-    "What were the latest clinical notes?",
     "Which lab orders are due soon?",
   ],
   receptionist: [
@@ -140,7 +134,7 @@ export type PlanDraftResult = {
   notice: string
 }
 
-/** Reads a patient's private image with AI vision. Dentist and hygienist only. */
+/** Reads a patient's private image with AI vision. Dentists only. */
 export async function readScan(patientSlug: string, imageId: string): Promise<ScanReadingResult> {
   return supabase.invoke<ScanReadingResult>("ai-assistant", { mode: "read_scan", patient_slug: patientSlug, image_id: imageId })
 }

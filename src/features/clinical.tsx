@@ -30,7 +30,7 @@ import {
   type TimelineEvent,
 } from "../app/clinical"
 
-const CLINICAL_WRITERS = ["admin", "dentist", "hygienist"]
+const CLINICAL_WRITERS = ["admin", "dentist"]
 
 function SectionTitle({ title, action }: { title: string; action?: string }) {
   return (

@@ -47,9 +47,8 @@ const maskPhone = (v: string | null | undefined) => {
 const rows = (data: unknown): any[] => (Array.isArray(data) ? data : []);
 
 const ROLE_ACCESS: Record<string, { label: string; seesClinical: boolean; seesBilling: boolean; seesUsers: boolean }> = {
-  admin: { label: "administrator", seesClinical: false, seesBilling: true, seesUsers: true },
+  admin: { label: "administrator", seesClinical: true, seesBilling: true, seesUsers: true },
   dentist: { label: "dentist", seesClinical: true, seesBilling: true, seesUsers: false },
-  hygienist: { label: "dental hygienist", seesClinical: true, seesBilling: false, seesUsers: false },
   receptionist: { label: "receptionist", seesClinical: false, seesBilling: true, seesUsers: false },
   patient: { label: "patient", seesClinical: false, seesBilling: true, seesUsers: false },
 };
@@ -391,7 +390,6 @@ function jsonBlock(raw: string, open: string, close: string) {
 const ACTION_RULES: Record<string, string[]> = {
   admin: ["book_appointment", "update_appointment", "add_clinical_note", "add_prescription", "create_treatment_plan", "adjust_stock", "add_lab_order"],
   dentist: ["book_appointment", "update_appointment", "add_clinical_note", "add_prescription", "create_treatment_plan", "adjust_stock", "add_lab_order"],
-  hygienist: ["book_appointment", "update_appointment", "add_clinical_note", "adjust_stock", "add_lab_order"],
   receptionist: ["book_appointment", "update_appointment", "adjust_stock", "add_lab_order"],
   patient: ["request_appointment"],
 };
@@ -654,8 +652,8 @@ Deno.serve(async (req) => {
   if (mode === "advisor" && role !== "dentist") {
     return json(403, { error: "The Doctor Advisor is only available to dentist accounts." });
   }
-  if (mode === "read_scan" && !["dentist", "hygienist"].includes(role)) {
-    return json(403, { error: "Only dentists and hygienists can read scans with AI." });
+  if (mode === "read_scan" && role !== "dentist") {
+    return json(403, { error: "Only dentists can read scans with AI." });
   }
   if (mode === "draft_plan" && role !== "dentist") {
     return json(403, { error: "Only dentists can create an AI treatment plan draft." });

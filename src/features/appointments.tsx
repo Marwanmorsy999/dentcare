@@ -383,7 +383,7 @@ export function Appointments() {
         title="Appointments"
         subtitle={`Manage the practice schedule · ${longDate(now)}`}
         action={
-          <Button onClick={() => navigate("/patients")}>
+          <Button onClick={() => navigate("/clinic")}>
             <Plus size={16} /> Book from a patient record
           </Button>
         }

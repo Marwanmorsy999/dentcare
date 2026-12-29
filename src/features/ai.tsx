@@ -7,9 +7,8 @@ import { askAssistant, canUseAdvisor, fetchAdvisor, suggestedQuestions, type Adv
 type Turn = AssistantAnswer & { question: string }
 
 const ROLE_NOTE: Record<string, string> = {
-  admin: "You can ask about staff, billing, stock, lab orders and patients. Clinical notes and charts are not available to administrators.",
-  dentist: "You can ask about your patients, clinical records, plans, schedule, billing, stock and lab orders.",
-  hygienist: "You can ask about clinical records, charts, plans, schedule, stock and lab orders. Billing is not available to hygienists.",
+  admin: "You can ask about staff, patients, clinical records, billing, stock and lab orders, and ask the assistant to do tasks for you.",
+  dentist: "You can ask about your patients, clinical records, plans, schedule, billing, stock and lab orders, and ask the assistant to do tasks for you.",
   receptionist: "You can ask about demographics, appointments, billing and stock. Clinical notes and medical history are not available to receptionists.",
   patient: "You can ask about your own appointments, treatment plans, invoices and payments.",
 }

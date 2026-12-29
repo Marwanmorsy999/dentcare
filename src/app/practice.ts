@@ -93,7 +93,7 @@ export async function refreshPractice() {
   } else {
     settings = { ...DEFAULTS, hours: { ...DEFAULTS.hours } }
   }
-  // Every active dentist and hygienist account is a bookable doctor, with no list to maintain.
+  // Every active dentist account is a bookable doctor, with no list to maintain.
   try {
     const accounts = await supabase.rpc("clinician_directory", {})
     directoryClinicians = (Array.isArray(accounts) ? accounts : (accounts as any)?.data ?? [])

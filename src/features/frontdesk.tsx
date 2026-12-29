@@ -64,7 +64,7 @@ export function FrontDesk() {
   const pending = requests(list).length
   const recalls = recallDue(patients, list)
   const isToday = date === todayISO()
-  const canWork = ["receptionist", "dentist", "hygienist", "admin"].includes(outlet?.role ?? "")
+  const canWork = ["receptionist", "dentist", "admin"].includes(outlet?.role ?? "")
 
   async function move(a: Appointment, to: ApptStatus) {
     setError("")

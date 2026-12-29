@@ -9,7 +9,7 @@ import { TEETH, TOOTH_SCOPES, findIcd, searchIcd, type IcdEntry } from "../app/i
 import { bpCategory, decodeHistory, takesAnticoagulant, vitalsSummary } from "../app/clinical"
 import { useProblems, useVitals } from "./clinical"
 
-const WRITERS = ["admin", "dentist", "hygienist"]
+const WRITERS = ["admin", "dentist"]
 const DOCTORS = ["admin", "dentist"]
 
 function Head({ title, action }: { title: string; action?: string }) {

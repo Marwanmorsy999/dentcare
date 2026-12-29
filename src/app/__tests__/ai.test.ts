@@ -3,7 +3,7 @@ import { canUseAdvisor, cleanPlanDraft, filterSuggestions, suggestedQuestions } 
 
 describe("AI access helpers", () => {
   it("gives every role its own starting questions", () => {
-    for (const role of ["admin", "dentist", "hygienist", "receptionist", "patient"]) {
+    for (const role of ["admin", "dentist", "receptionist", "patient"]) {
       expect(suggestedQuestions(role).length).toBeGreaterThan(0)
     }
     expect(suggestedQuestions("receptionist").join(" ").toLowerCase()).not.toContain("clinical note")
@@ -13,7 +13,6 @@ describe("AI access helpers", () => {
   it("opens the Doctor Advisor only to dentists", () => {
     expect(canUseAdvisor("dentist")).toBe(true)
     expect(canUseAdvisor("admin")).toBe(false)
-    expect(canUseAdvisor("hygienist")).toBe(false)
     expect(canUseAdvisor("receptionist")).toBe(false)
     expect(canUseAdvisor("patient")).toBe(false)
     expect(canUseAdvisor(undefined)).toBe(false)

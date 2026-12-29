@@ -44,10 +44,9 @@ import {
   type AuditEvent,
 } from "../app/admin"
 
-type Role = "dentist" | "hygienist" | "receptionist" | "admin" | "patient"
+type Role = "dentist" | "receptionist" | "admin" | "patient"
 const profiles = {
   dentist: { role: "Dentist", section: "Workspace" },
-  hygienist: { role: "Dental hygienist", section: "Workspace" },
   receptionist: { role: "Receptionist", section: "Workspace" },
   admin: { role: "Administrator", section: "Administration" },
   patient: { role: "Patient", section: "My care" },
@@ -90,36 +89,23 @@ const nav: Record<
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
-    { label: "Prescriptions", to: "/prescriptions", icon: "prescriptions" },
+    { label: "Plans & Prescriptions", to: "/treatment-plans", icon: "treatments" },
     { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
     { label: "Doctor Advisor", to: "/advisor", icon: "advisor" },
     { label: "Settings", to: "/settings", icon: "settings" },
   ],
-  hygienist: [
-    { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
-    { label: "Front desk", to: "/front-desk", icon: "appointments" },
-    { label: "Clinic Records", to: "/clinic", icon: "records" },
-    { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
-    { label: "Drug Library", to: "/drug-library", icon: "library" },
-    { label: "Imaging", to: "/imaging", icon: "imaging" },
-    { label: "AI Assistant", to: "/assistant", icon: "assistant" },
-  ],
   receptionist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
   admin: [
     { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
-    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Manage Users", to: "/admin/users", icon: "users" },
     { label: "Access & roles", to: "/admin/roles", icon: "access" },
     { label: "Audit log", to: "/admin/audit", icon: "audit" },
@@ -237,11 +223,20 @@ export function AppShell() {
         return
       }
       const value = String(profileData.role).toLowerCase()
-      const mapped: Role =
+      const mapped: Role | null =
         value === "admin" ? "admin" :
         value === "receptionist" ? "receptionist" :
         value === "patient" ? "patient" :
-        value === "hygienist" ? "hygienist" : "dentist"
+        value === "dentist" ? "dentist" : null
+      if (!mapped) {
+        // Retired roles (for example the old hygienist role) cannot enter the workspace.
+        await supabase.auth.signOut().catch(() => undefined)
+        if (!cancelled) {
+          setAuthReady(true)
+          if (location.pathname !== "/login") navigate("/login")
+        }
+        return
+      }
       try {
         const refreshTasks: Promise<unknown>[] = [
           refreshPatients({ includeMedicalData: mapped !== "receptionist" }),
@@ -326,7 +321,7 @@ export function AppShell() {
     {
       label: "Clinic records: patients, billing, reports",
       route: "/clinic",
-      roles: ["admin", "dentist", "hygienist", "receptionist"],
+      roles: ["admin", "dentist", "receptionist"],
       keywords: "patients list dental records billing invoices reports",
     },
     {
@@ -337,20 +332,20 @@ export function AppShell() {
     },
     {
       label: "Patient register",
-      route: "/patients",
-      roles: ["dentist", "receptionist"],
+      route: "/clinic",
+      roles: ["admin", "dentist", "receptionist"],
       keywords: "patient profile list choose record",
     },
     {
-      label: "Treatment plan",
+      label: "Treatment plans and prescriptions",
       route: "/treatment-plans",
-      roles: ["dentist"],
+      roles: ["admin", "dentist"],
       keywords: "plan procedures costs",
     },
     {
       label: "Front desk",
       route: "/front-desk",
-      roles: ["dentist", "hygienist", "receptionist"],
+      roles: ["dentist", "receptionist"],
       keywords: "check in waiting room walk-in queue doctors today board recall",
     },
     {
@@ -378,9 +373,9 @@ export function AppShell() {
       keywords: "xray bitewing periapical",
     },
     {
-      label: "Prescriptions and drug reference",
-      route: "/prescriptions",
-      roles: ["dentist", "hygienist"],
+      label: "Prescriptions",
+      route: "/treatment-plans?view=prescriptions",
+      roles: ["admin", "dentist"],
       keywords: "medication interaction checker formulary drugs",
     },
     {
@@ -393,7 +388,7 @@ export function AppShell() {
       label: "Access & roles",
       route: "/admin/roles",
       roles: ["admin"],
-      keywords: "permissions role matrix dentist hygienist receptionist",
+      keywords: "permissions role matrix dentist receptionist admin patient",
     },
     {
       label: "Audit log",

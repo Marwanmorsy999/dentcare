@@ -3,7 +3,6 @@ export const ADMIN_DATA_EVENT = "dentcare-admin-data"
 
 export type AdminRole =
   | "Dentist"
-  | "Dental hygienist"
   | "Receptionist"
   | "System admin"
   | "Patient"
@@ -45,7 +44,6 @@ export type AdminSettings = {
 
 export const adminRoles: AdminRole[] = [
   "Dentist",
-  "Dental hygienist",
   "Receptionist",
   "System admin",
   "Patient",
@@ -53,7 +51,6 @@ export const adminRoles: AdminRole[] = [
 
 export const roleAccess: Record<AdminRole, AdminAccess> = {
   Dentist: "Clinical",
-  "Dental hygienist": "Clinical",
   Receptionist: "Operations",
   "System admin": "Administration",
   Patient: "Own information",

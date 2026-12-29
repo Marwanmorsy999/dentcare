@@ -160,6 +160,27 @@ function usePatientContext() {
   return patient
 }
 
+/** The signed-in patient's own record. The database returns only that record to a patient account. */
+function usePortalPatient() {
+  const outlet = useOutletContext<{ role?: string }>()
+  if (outlet?.role !== "patient") return null
+  return portalPatient ?? patients[0] ?? null
+}
+
+function PortalNoRecord() {
+  return (
+    <>
+      <PageTitle title="No patient record linked" subtitle="My care" />
+      <Card>
+        <Notice tone="info">
+          No patient record is linked to this account yet. Please contact the clinic reception so they
+          can connect your file to your login.
+        </Notice>
+      </Card>
+    </>
+  )
+}
+
 function NoPatientSelected({ purpose }: { purpose?: string } = {}) {
   const { patientId } = useParams()
   return (
@@ -183,8 +204,8 @@ function NoPatientSelected({ purpose }: { purpose?: string } = {}) {
         </Notice>
         <PatientTable caption="Pick one of the patients below to continue." />
         <div className="form-actions">
-          <Link to="/patients" className="btn btn-secondary">
-              <Users size={16} /> Open full patient list</Link>
+          <Link to="/clinic" className="btn btn-secondary">
+              <Users size={16} /> Open Clinic Records</Link>
         </div>
       </Card>
     </>
@@ -254,7 +275,7 @@ function PatientHeader({
           {patient.status === "Active" ? "Active patient" : "Inactive patient"}
         </Badge>
         {!portal && (
-          <Link className="switch-patient" to="/patients">
+          <Link className="switch-patient" to="/clinic">
             Change patient
           </Link>
         )}
@@ -604,12 +625,12 @@ export function Dashboard() {
     .sort((a, b) => a.time.localeCompare(b.time))
   const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
   const pending = requestsOf(list)
-  const canSeePlans = ["admin", "dentist", "hygienist"].includes(role)
+  const canSeePlans = ["admin", "dentist"].includes(role)
   const accepted = useAcceptedPlans(canSeePlans)
   const planCount = accepted.length
   const recallList = recallDue(patients, list)
   // Who is coming in today and what the clinician should know before they sit down.
-  const clinicalRole = ["admin", "dentist", "hygienist"].includes(role)
+  const clinicalRole = ["admin", "dentist"].includes(role)
   const prep = clinicalRole
     ? todays
         .filter((a) => a.status !== "Completed")
@@ -734,7 +755,7 @@ export function Dashboard() {
                 <span className="prep-flags"><small>Last seen {p.lastVisit}</small></span>
               </Link>
             ))}
-            {recallList.length > 5 && <Link className="text-link" to="/patients">View all patients</Link>}
+            {recallList.length > 5 && <Link className="text-link" to="/clinic">View all patients</Link>}
           </Card>
         )}
         {canSeePlans && (
@@ -798,7 +819,7 @@ function PatientTable({ caption }: { caption?: string }) {
   const practice = usePractice()
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   // A doctor starts on their own patients; "All clinicians" is one click away.
-  const mine = ["dentist", "hygienist"].includes(outlet?.role ?? "")
+  const mine = ["dentist"].includes(outlet?.role ?? "")
     ? practice.clinicians.find((c) => c.trim().toLowerCase() === (outlet?.name ?? "").trim().toLowerCase())
     : undefined
   const [search, setSearch] = useState("")
@@ -941,10 +962,10 @@ export function ClinicRecordsHub() {
   const role = outlet?.role ?? ""
   const [params, setParams] = useSearchParams()
   const tabs = [
-    { key: "patients", label: "Patients", show: ["admin", "dentist", "hygienist", "receptionist"].includes(role) },
-    { key: "records", label: "Dental records", show: ["admin", "dentist", "hygienist"].includes(role) },
+    { key: "patients", label: "Patients", show: ["admin", "dentist", "receptionist"].includes(role) },
+    { key: "records", label: "Dental records", show: ["admin", "dentist"].includes(role) },
     { key: "billing", label: "Billing", show: ["admin", "dentist", "receptionist"].includes(role) },
-    { key: "reports", label: "Reports", show: ["admin", "dentist", "hygienist"].includes(role) },
+    { key: "reports", label: "Reports", show: ["admin", "dentist"].includes(role) },
   ].filter((tab) => tab.show)
   const requested = params.get("tab") ?? ""
   const active = tabs.find((tab) => tab.key === requested)?.key ?? tabs[0]?.key ?? "patients"
@@ -1013,10 +1034,11 @@ export function Patients() {
 
 export function PatientOverview({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
-  const patient = portal ? portalPatient : routePatient
+  const portalRecord = usePortalPatient()
+  const patient = portal ? portalRecord : routePatient
   const practice = usePractice()
   const outlet = useOutletContext<{ role?: string }>()
-  const clinicalStaff = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const clinicalStaff = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const records = usePatientRecords(clinicalStaff ? patient?.slug : undefined)
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -1046,7 +1068,7 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
   }, [patient])
 
   if (!patient) {
-    return <NoPatientSelected purpose="overview" />
+    return portal ? <PortalNoRecord /> : <NoPatientSelected purpose="overview" />
   }
 
   return (
@@ -1296,9 +1318,10 @@ const chartThemes: Record<"light" | "dark", ShellProps["themeConfig"]> = {
 export function DentalChart({ portal = false }: { portal?: boolean }) {
   const { isDark } = useTheme()
   const routePatient = usePatientContext()
-  const patient = portal ? portalPatient : routePatient
+  const portalRecord = usePortalPatient()
+  const patient = portal ? portalRecord : routePatient
   const outlet = useOutletContext<{ role?: string }>()
-  const canEdit = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canEdit = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const [language, setLanguage] = useState<ShellProps["language"]>("en")
   const [numbering, setNumbering] = useState<ShellProps["numberingSystem"]>("FDI")
   const [revision, setRevision] = useState(0)
@@ -1367,7 +1390,7 @@ export function DentalChart({ portal = false }: { portal?: boolean }) {
     summary: getOdontogramSummary(),
   }), [revision])
 
-  if (!patient) return <NoPatientSelected purpose="dental chart" />
+  if (!patient) return portal ? <PortalNoRecord /> : <NoPatientSelected purpose="dental chart" />
   return (
     <>
       <PageTitle
@@ -1441,10 +1464,11 @@ type ClinicalNote = {
 
 export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
-  const patient = portal ? portalPatient : routePatient
+  const portalRecord = usePortalPatient()
+  const patient = portal ? portalRecord : routePatient
   const slug = patient?.slug
   const outlet = useOutletContext<{ role?: string; name?: string }>()
-  const canWrite = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canWrite = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const [notes, setNotes] = useState<NoteView[]>([])
   const canCosign = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const { problems } = useProblems(canWrite || portal ? slug : undefined)
@@ -1579,7 +1603,7 @@ export function ClinicalNotes({ portal = false }: { portal?: boolean }) {
     return problem ? `#${problem.number} ${problem.title}` : undefined
   }
 
-  if (!patient) return <NoPatientSelected purpose="clinical notes" />
+  if (!patient) return portal ? <PortalNoRecord /> : <NoPatientSelected purpose="clinical notes" />
   const history = decodeHistory(patient.medicalHistory)
   return (
     <>
@@ -1866,7 +1890,7 @@ function ProcedureTable({ patient = false }: { patient?: boolean }) {
     </div>
   )
 }
-export function TreatmentPlan() {
+export function TreatmentPlan({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
   const patient = usePatientContext()
   const [plans, setPlans] = useState<any[]>([])
@@ -1894,11 +1918,13 @@ export function TreatmentPlan() {
   if (!patient) return <NoPatientSelected purpose="treatment plans" />
   return (
     <>
-      <PageTitle
-        title="Treatment plans"
-        subtitle={`Patients / ${patient.name} / Care plans`}
-        action={<Button onClick={() => navigate("/treatment-plans/new")}><Plus size={16} /> Create plan</Button>}
-      />
+      {!embedded && (
+        <PageTitle
+          title="Treatment plans"
+          subtitle={`Patients / ${patient.name} / Care plans`}
+          action={<Button onClick={() => navigate("/treatment-plans/new")}><Plus size={16} /> Create plan</Button>}
+        />
+      )}
       <PatientHeader patient={patient} active="Treatment plan" />
       {error && <Notice tone="danger">{error}</Notice>}
       {loading ? <Notice tone="info">Loading treatment plans…</Notice> :
@@ -2033,7 +2059,7 @@ export function CreateTreatmentPlan() {
     }
   }
 
-  if (!patient) return <NoPatientSelected purpose="new treatment plan" />
+  if (!patient) return <NoPatientSelected purpose="treatment plans and prescriptions" />
   return (
     <>
       <PageTitle title="Create treatment plan" subtitle={`Patients / ${patient.name} / New treatment plan`} />
@@ -2096,7 +2122,7 @@ export function RegisterPatient() {
   const [registered, setRegistered] = useState<Patient | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
-  const canTakeHistory = ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canTakeHistory = ["admin", "dentist"].includes(outlet?.role ?? "")
   const [medical, setMedical] = useState({ conditions: "", medicines: "", allergies: "" })
   const [form, setForm] = useState({
     firstName: "",
@@ -2300,7 +2326,7 @@ export function RegisterPatient() {
             </>
           ) : (
             <Notice tone="info">
-              Medical history and allergies are recorded by the dentist or hygienist, who can open the patient’s
+              Medical history and allergies are recorded by the dentist, who can open the patient’s
               record after registration and take a full history there. Nothing is collected at the desk.
             </Notice>
           )}
@@ -2324,7 +2350,7 @@ export { PracticeSettingsPage as Settings } from "./features/settings"
 
 export function ManageAppointment() {
   const navigate = useNavigate()
-  const patient = usePatientContext() ?? portalPatient
+  const patient = usePatientContext()
   if (!patient) {
     return <NoPatientSelected purpose="manage appointment" />
   }
@@ -2381,14 +2407,15 @@ type ScanReadingRow = {
 
 export function Imaging({ portal = false }: { portal?: boolean }) {
   const routePatient = usePatientContext()
-  const patient = portal ? portalPatient : routePatient ?? portalPatient
-  if (!patient) return <NoPatientSelected purpose="imaging" />
+  const portalRecord = usePortalPatient()
+  const patient = portal ? portalRecord : routePatient
+  if (!patient) return portal ? <PortalNoRecord /> : <NoPatientSelected purpose="imaging" />
   return <ImagingLibrary key={patient.slug} patient={patient} portal={portal} />
 }
 
 function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?: boolean }) {
   const outlet = useOutletContext<{ role?: string }>()
-  const canUpload = !portal && ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canUpload = !portal && ["admin", "dentist"].includes(outlet?.role ?? "")
   const clinicalStaff = canUpload
   const fileInput = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState(0)
@@ -2397,7 +2424,7 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
   const [uploading, setUploading] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [uploadError, setUploadError] = useState("")
-  const canReadScan = canUpload && ["dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canReadScan = canUpload && ["dentist"].includes(outlet?.role ?? "")
   const [readings, setReadings] = useState<ScanReadingRow[]>([])
   const [readingDraft, setReadingDraft] = useState<(ScanReadingResult & { image_id: string; storage_path: string; image_name: string }) | null>(null)
   const [readingBusy, setReadingBusy] = useState(false)
@@ -2733,7 +2760,7 @@ export function ManageUsers() {
           id: row.id,
           name: row.name,
           email: row.email,
-          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "patient" ? "Patient" : "Receptionist",
           access: row.access,
           status: row.status,
           secureSignIn: row.secure_sign_in ?? row.secureSignIn ?? true,
@@ -2830,7 +2857,6 @@ export function ManageUsers() {
       const dbRole: Record<AdminRole, string> = {
         "System admin": "admin",
         Dentist: "dentist",
-        "Dental hygienist": "hygienist",
         Receptionist: "receptionist",
         Patient: "patient",
       }
@@ -2850,7 +2876,7 @@ export function ManageUsers() {
         id: row.id,
         name: row.name,
         email: row.email,
-        role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+        role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "patient" ? "Patient" : "Receptionist",
         access: row.access,
         status: row.status,
         secureSignIn: true,
@@ -3090,11 +3116,10 @@ export function ManageUsers() {
 export function MyAppointments() {
   const list = useAppointments()
   const now = useNow()
+  const patient = usePortalPatient()
   const [activeTab, setActiveTab] = useState<"upcoming" | "past" | "requests">("upcoming")
-  if (!portalPatient) {
-    return <NoPatientSelected purpose="my appointments" />
-  }
-  const mine = forPatient(list, portalPatient)
+  if (!patient) return <PortalNoRecord />
+  const mine = forPatient(list, patient)
   const up = upcoming(mine)
   const requestsMine = mine.filter((a) => a.status === "Requested").sort((a, b) => a.date.localeCompare(b.date))
   const past = mine
@@ -3113,7 +3138,7 @@ export function MyAppointments() {
           </Link>
         }
       />
-      <PatientHeader patient={portalPatient} allergy={false} portal active="My appointments" />
+      <PatientHeader patient={patient} allergy={false} portal active="My appointments" />
       <div className="tabs sub-tabs">
         {([
           ["upcoming", `Upcoming (${up.length})`],
@@ -3198,6 +3223,7 @@ export function MyAppointments() {
 
 export function RequestAppointment() {
   const navigate = useNavigate()
+  const patient = usePortalPatient()
   const clinicians = clinicianNames()
   const [form, setForm] = useState({
     reason: REASONS[0],
@@ -3210,9 +3236,7 @@ export function RequestAppointment() {
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
-  if (!portalPatient) {
-    return <NoPatientSelected purpose="request appointment" />
-  }
+  if (!patient) return <PortalNoRecord />
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
   async function submit() {
     setError("")
@@ -3221,8 +3245,8 @@ export function RequestAppointment() {
     setSaving(true)
     try {
       await addAppointment({
-        patientSlug: portalPatient!.slug,
-        patientName: portalPatient!.name,
+        patientSlug: patient!.slug,
+        patientName: patient!.name,
         clinician: form.clinician,
         date: form.date,
         time: form.time,
@@ -3245,7 +3269,7 @@ export function RequestAppointment() {
         subtitle="My appointments / New request · Reception will confirm your booking"
         action={<Badge tone="amber">Request · not a booking</Badge>}
       />
-      <PatientHeader patient={portalPatient} allergy={false} portal active="Request appointment" />
+      <PatientHeader patient={patient} allergy={false} portal active="Request appointment" />
       <div className="content-grid wide-left">
         <Card>
           <SectionHead title="Your appointment preferences" />
@@ -3295,7 +3319,7 @@ export function RequestAppointment() {
         </Card>
         <Card>
           <SectionHead title="Request summary" />
-          <Info label="Requested for" value={`${portalPatient.name} · ${portalPatient.id}`} />
+          <Info label="Requested for" value={`${patient.name} · ${patient.id}`} />
           <Info label="Reason" value={form.reason} />
           <Info label="First preference" value={`${dayLabel(form.date)} ${form.date} · ${form.time}`} />
           <Info label="Preferred clinician" value={form.clinician} />
@@ -3304,7 +3328,7 @@ export function RequestAppointment() {
           <ol className="steps">
             <li>Reception reviews your request and preferences.</li>
             <li>The team checks the clinician, room and required visit length.</li>
-            <li>A confirmed time is sent to {portalPatient.email}.</li>
+            <li>A confirmed time is sent to {patient.email}.</li>
           </ol>
           <Notice tone="info">For urgent pain, swelling or an emergency, contact the practice directly rather than waiting for a request.</Notice>
         </Card>
@@ -3314,7 +3338,7 @@ export function RequestAppointment() {
 }
 
 export function MyTreatmentPlan() {
-  const patient = portalPatient
+  const patient = usePortalPatient()
   const [plans, setPlans] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -3337,7 +3361,7 @@ export function MyTreatmentPlan() {
     return () => { cancelled = true }
   }, [patient?.slug])
 
-  if (!patient) return <NoPatientSelected purpose="my treatment plan" />
+  if (!patient) return <PortalNoRecord />
   return (
     <>
       <PageTitle title="My treatment plans" subtitle="My care / Treatment plan history" />
@@ -3383,23 +3407,21 @@ export function MyTreatmentPlan() {
 const rolePermissions: Record<AdminUser["role"], string[]> = {
   Dentist: [
     "View and update patient records",
-    "Create diagnoses and treatment plans",
+    "Create diagnoses, treatment plans and prescriptions",
     "Manage clinical appointments and imaging",
-  ],
-  "Dental hygienist": [
-    "View assigned patient records",
-    "Record periodontal and hygiene care",
-    "Manage assigned clinical appointments",
+    "Use the Drug Library and Doctor Advisor (dentists only)",
   ],
   Receptionist: [
     "Register patients and update demographics",
     "Manage appointments and billing",
     "No access to clinical notes or diagnoses",
+    "No Drug Library access",
   ],
   "System admin": [
     "Manage users, roles and security settings",
     "Review and export administrative audit events",
-    "No access to patient clinical records",
+    "Oversee patients, clinical records, billing and reports",
+    "No Drug Library access (dentists only)",
   ],
   Patient: [
     "View their own chart, imaging and clinical notes",
@@ -3409,10 +3431,9 @@ const rolePermissions: Record<AdminUser["role"], string[]> = {
 }
 
 const roleDescriptions: Record<AdminUser["role"], string> = {
-  Dentist: "Full clinical care for patients assigned to the practice.",
-  "Dental hygienist": "Preventive and periodontal care within assigned records.",
+  Dentist: "Full clinical care, treatment plans, prescriptions, Drug Library and Doctor Advisor.",
   Receptionist: "Front-desk operations without clinical decision-making access.",
-  "System admin": "Account and security administration without clinical access.",
+  "System admin": "Account, security and oversight access across the practice.",
   Patient: "Read-only access to the person's own care information.",
 }
 
@@ -3432,7 +3453,7 @@ export function AccessRoles() {
           id: row.id,
           name: row.name,
           email: row.email,
-          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "hygienist" ? "Dental hygienist" : row.role === "patient" ? "Patient" : "Receptionist",
+          role: row.role === "admin" ? "System admin" : row.role === "dentist" ? "Dentist" : row.role === "patient" ? "Patient" : "Receptionist",
           access: row.access,
           status: row.status,
           secureSignIn: false,
@@ -3825,11 +3846,29 @@ type Prescription = {
   cancelReason?: string
 }
 
-export function Prescriptions() {
+/** One dentist page for care plans and prescriptions. */
+export function TreatmentTools() {
+  const [params, setParams] = useSearchParams()
+  const view = params.get("view") === "prescriptions" ? "prescriptions" : "plans"
+  const setView = (next: "plans" | "prescriptions") => {
+    setParams(next === "prescriptions" ? { view: "prescriptions" } : {}, { replace: true })
+  }
+  return (
+    <>
+      <div className="tabs" role="tablist" aria-label="Treatment plans and prescriptions">
+        <button type="button" role="tab" aria-selected={view === "plans"} className={view === "plans" ? "active" : ""} onClick={() => setView("plans")}>Treatment plans</button>
+        <button type="button" role="tab" aria-selected={view === "prescriptions"} className={view === "prescriptions" ? "active" : ""} onClick={() => setView("prescriptions")}>Prescriptions</button>
+      </div>
+      {view === "prescriptions" ? <Prescriptions embedded /> : <TreatmentPlan embedded />}
+    </>
+  )
+}
+
+export function Prescriptions({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   const canIssue = ["admin", "dentist"].includes(outlet?.role ?? "")
-  const canViewRx = ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
+  const canViewRx = ["admin", "dentist"].includes(outlet?.role ?? "")
   const practice = usePractice()
   const [items, setItems] = useState<Prescription[]>([])
   const [form, setForm] = useState({
@@ -3990,7 +4029,7 @@ export function Prescriptions() {
 
   return (
     <>
-      <PageTitle title="Prescriptions" subtitle="Prescriptions / Drug reference, safety checks and medication" action={<Button variant="secondary" onClick={() => navigate("/patients")}><Users size={16} /> Patients</Button>} />
+      {!embedded && <PageTitle title="Prescriptions" subtitle="Prescriptions / Drug reference, safety checks and medication" action={<Button variant="secondary" onClick={() => navigate("/clinic")}><Users size={16} /> Patients</Button>} />}
       <InteractionChecker patient={checkerPatient} />
       <Card>
         <SectionHead title="Drug reference" action={drugQuery.trim() ? `${drugMatches.length} found` : "Starter list"} />
