@@ -3,15 +3,17 @@ import { Link, useNavigate } from "react-router"
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   CalendarDays,
   Check,
   ClipboardList,
-  FileText,
   FlaskConical,
   Image as ImageIcon,
+  Lightbulb,
   Menu,
   Moon,
   ShieldCheck,
+  Sparkles,
   Sun,
   Users,
   X,
@@ -25,55 +27,65 @@ const capabilities = [
   {
     icon: CalendarDays,
     title: "Appointments",
-    text: "Schedule, reschedule, and track follow-ups without losing context.",
+    text: "Book, reschedule and track visits, with patient requests waiting for review.",
   },
   {
     icon: Users,
-    title: "Patient records",
-    text: "One living record for history, visits, and clinical detail.",
+    title: "Clinic Records",
+    text: "Patients, dental records, billing and reports in one hub.",
   },
   {
     icon: ClipboardList,
-    title: "Treatment plans",
-    text: "Propose care, set next steps, and share them with the patient.",
-  },
-  {
-    icon: FileText,
-    title: "Clinical notes",
-    text: "Document decisions where the rest of the care team can find them.",
+    title: "Plans & prescriptions",
+    text: "Plan care, set fees, publish to the patient and issue prescriptions with allergy checks.",
   },
   {
     icon: ImageIcon,
-    title: "Imaging",
-    text: "Keep radiographs and photos attached to the relevant visit.",
+    title: "Notes & imaging",
+    text: "SOAP notes, addenda, radiographs and confirmed scan readings on the record.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI Assistant",
+    text: "Ask about clinic data or tell it to do a task: book a visit, add a note, prescription, plan, stock change or lab order.",
+  },
+  {
+    icon: Lightbulb,
+    title: "Doctor Advisor",
+    text: "Dentist-only review of patients who need attention, with every point linked to a fact in the record.",
+  },
+  {
+    icon: BookOpen,
+    title: "Drug Library",
+    text: "Dentist-only reference of 400+ medicines from openFDA, with interaction and allergy checks.",
   },
   {
     icon: ShieldCheck,
-    title: "Role-based access",
-    text: "Dentists, reception, and patients each see the right surface.",
+    title: "Four roles, clear limits",
+    text: "Administrator, dentist, receptionist and patient each see only their own area.",
   },
 ]
 
 const questions = [
   {
-    question: "Can patients review their treatment plan?",
+    question: "What can the AI Assistant do?",
     answer:
-      "Yes. The patient portal surfaces appointments, plans, notes, and imaging in one focused view.",
+      "It answers from clinic data and completes tasks you ask for: books or updates appointments, adds clinical notes and prescriptions, creates treatment plans, changes stock and adds lab orders. It uses your own permissions and logs every action.",
   },
   {
-    question: "Where do clinicians find notes and imaging?",
+    question: "Who can use which AI features?",
     answer:
-      "Directly on the patient record, next to the visit they belong to.",
+      "Every role has its own questions and limits. Dentists get the Doctor Advisor, AI scan reading, plan drafting and the Drug Library. Reception works with bookings, billing and stock. Patients can ask about their own record and request an appointment.",
   },
   {
-    question: "Who handles lab and radiology bookings?",
+    question: "How is safety handled?",
     answer:
-      "Fohoos. Patients discover and book providers there. DentCare keeps the care plan; nothing is synced or transferred.",
+      "A prescription is refused when it matches a recorded allergy. Plans start as Draft until a dentist saves or publishes them. A patient request is not a confirmed booking. AI drafts need a clinician to review them.",
   },
   {
-    question: "Does the Assistant give dental advice?",
+    question: "Does the AI replace the dentist?",
     answer:
-      "No. It answers product and workflow questions only. Clinical decisions stay with the care team.",
+      "No. It reads the record and prepares drafts or suggestions. Clinical decisions stay with the dentist, and patients see only their own published information.",
   },
 ]
 
@@ -174,8 +186,10 @@ export default function LandingPage() {
               <span className="dc-eyebrow">Practice management for dental teams</span>
               <h1 id="hero-title">Your practice, in one workspace.</h1>
               <p className="dc-hero-description">
-                Manage appointments, patient records, treatment plans, and
-                imaging with focused views for your team and your patients.
+                Manage appointments, clinic records, billing, treatment plans
+                and imaging, with an AI assistant that answers from clinic data
+                and completes tasks, in focused views for your team and your
+                patients.
               </p>
               <div className="dc-hero-actions">
                 <button className="dc-button dc-button-lg" onClick={openWorkspace}>
@@ -196,7 +210,8 @@ export default function LandingPage() {
           </div>
           <div className="dc-hero-bottom" aria-label="Platform highlights">
             <span><Check size={16} /> Practice and patient workspaces</span>
-            <span><Check size={16} /> Notes, plans, and imaging</span>
+            <span><Check size={16} /> Notes, plans, prescriptions and imaging</span>
+            <span><Check size={16} /> AI assistant that does tasks</span>
             <span><Check size={16} /> Patient-directed Fohoos handoff</span>
           </div>
         </section>
@@ -207,8 +222,8 @@ export default function LandingPage() {
               <span className="dc-overline">The workspace</span>
               <h2 id="showcase-title">A calm view of the whole day.</h2>
               <p className="dc-lead">
-                Schedule, patients, and quick actions are the first thing your
-                team sees when they sign in.
+                Key counts, today's schedule and quick actions are the first
+                thing your team sees when they sign in.
               </p>
             </div>
             <figure className="dc-browser" data-reveal>
@@ -233,8 +248,9 @@ export default function LandingPage() {
               <span className="dc-overline">What stays together</span>
               <h2 id="care-title">One patient record. Everything around it.</h2>
               <p className="dc-lead">
-                Scheduling, documentation, plans, and imaging live in the same
-                place so the team stops hunting across tools.
+                Scheduling, documentation, plans, prescriptions, billing and
+                imaging live in the same place so the team stops hunting across
+                tools.
               </p>
               <figure className="dc-care-photo">
                 <img
@@ -269,14 +285,16 @@ export default function LandingPage() {
               <span className="dc-overline">Patient portal</span>
               <h2 id="workspace-title">Patients see what happens next.</h2>
               <p>
-                Upcoming visits, treatment steps, and key notes in a focused
-                view. Your team works in the full workspace; patients get only
-                what they need.
+                Upcoming visits, treatment steps, notes and imaging in a focused
+                view. Patients open their own record directly and can ask the
+                AI about their own care. Your team works in the full workspace;
+                patients get only what they need.
               </p>
               <ul className="dc-benefits">
-                <li><span><Check size={14} /></span>Upcoming appointments</li>
+                <li><span><Check size={14} /></span>Upcoming appointments and visit requests</li>
                 <li><span><Check size={14} /></span>Treatment plan steps</li>
-                <li><span><Check size={14} /></span>Relevant notes and imaging</li>
+                <li><span><Check size={14} /></span>Clinical notes, imaging and their own profile</li>
+                <li><span><Check size={14} /></span>Ask about my care, answered from their own record</li>
               </ul>
             </div>
 
@@ -358,11 +376,12 @@ export default function LandingPage() {
 
         <section className="dc-section" id="assistant" aria-labelledby="assistant-title">
           <div className="dc-section-head" data-reveal>
-            <span className="dc-overline">DentCare Assistant</span>
-            <h2 id="assistant-title">Product answers, nothing clinical.</h2>
+            <span className="dc-overline">AI in DentCare</span>
+            <h2 id="assistant-title">Answers from your data. Tasks done for you.</h2>
             <p className="dc-lead">
-              Quick guidance on how the workspace and Fohoos flow work.
-              Diagnosis and treatment stay with the care team.
+              The clinic AI Assistant works inside each role's permissions. Ask
+              a question or tell it to do a task. Every action is logged, and
+              clinical decisions stay with the dentist.
             </p>
           </div>
           <div className="dc-qa-list">

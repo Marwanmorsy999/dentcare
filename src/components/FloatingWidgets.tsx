@@ -5,7 +5,7 @@ import { MessageSquare, Phone, Send, X } from "lucide-react"
 const FAQS: { q: string; a: string }[] = [
   {
     q: "Can patients review their treatment plan?",
-    a: "Yes. The patient portal surfaces appointments, plans, notes, and imaging in one focused view.",
+    a: "Yes. The patient portal opens their own appointments, treatment plans, notes, imaging and profile in one focused view, and they can request a visit or ask about their own care.",
   },
   {
     q: "Where do clinicians find notes and imaging?",
@@ -17,7 +17,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Does the Assistant give dental advice?",
-    a: "No. It answers product and workflow questions only. Clinical decisions stay with the care team.",
+    a: "This website chat answers product and workflow questions only. Inside the workspace, the clinic AI Assistant answers from clinic data by role and can complete tasks you ask for; clinical decisions stay with the dentist.",
   },
 ]
 
@@ -38,7 +38,7 @@ function matchAnswer(input: string): string {
     return FAQS[3].a
   }
   if (lower.includes("hello") || lower.includes("hi") || lower.includes("help")) {
-    return "Hi — I can help with product and workflow questions (appointments, records, patient portal, Fohoos). I don’t give clinical advice."
+    return "Hi — I can help with product and workflow questions (appointments, records, patient portal, Fohoos). This chat does not give clinical advice."
   }
   return "I only cover DentCare product and workflow topics. Try asking about treatment plans, notes & imaging, Fohoos bookings, or whether I give clinical advice."
 }
@@ -49,7 +49,7 @@ export default function FloatingWidgets() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "bot",
-      text: "Hi — I’m the DentCare Assistant. Ask about the workspace, patient portal, or Fohoos. I don’t give clinical advice.",
+      text: "Hi — I’m the DentCare Assistant. Ask about the workspace, patient portal, or Fohoos. This chat does not give clinical advice.",
     },
   ])
   const listRef = useRef<HTMLDivElement>(null)

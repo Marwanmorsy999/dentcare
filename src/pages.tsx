@@ -778,7 +778,7 @@ export function Dashboard() {
         )}
         {canSeePlans && (
           <Card className="span-2">
-            <SectionHead title="Active treatments" action="View patients" actionTo="/patients" />
+            <SectionHead title="Active treatments" action="View patients" actionTo="/clinic" />
             {planCount === 0 ? (
               <Notice tone="info">
                 No patients have an accepted treatment plan yet. Create one from a patient record to see progress here.
@@ -788,7 +788,7 @@ export function Dashboard() {
                 {accepted.slice(0, 4).map((pl) => {
                   const pt = patients.find((x) => x.slug === pl.patient_slug)
                   return (
-                    <Link className="follow" key={pl.id} to={pt ? `/patients/${pt.slug}/treatment-plan` : "/patients"}>
+                    <Link className="follow" key={pl.id} to={pt ? `/patients/${pt.slug}/treatment-plan` : "/clinic"}>
                       <b>{pt?.initials ?? "—"}</b>
                       <span>
                         {pt?.name ?? "Patient"} · {pl.title ?? "Treatment plan"}
