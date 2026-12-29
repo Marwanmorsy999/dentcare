@@ -4,7 +4,7 @@ import { AppShell } from "../components/Shell"
 import Landing from "../components/LandingPage"
 import FohoosIntegrationPage from "../components/FohoosIntegrationPage"
 import ServicesPage from "../components/ServicesPage"
-import { type AppRole, CLINICAL_ROLES, SETTINGS_ROLES, hasRole } from "./access"
+import { type AppRole, CLINICAL_ROLES, OPERATIONS_ROLES, SETTINGS_ROLES, hasRole } from "./access"
 
 type PagesModule = typeof import("../pages")
 type PageName = {
@@ -142,6 +142,7 @@ export const router = createBrowserRouter([
       { path: "reports", ...guardedPage("ReportsPage", CLINICAL_ROLES, clinicalDenied) },
       { path: "assistant", ...page("AssistantPage") },
       { path: "advisor", ...guardedPage("AdvisorPage", ["dentist"], "Dentist access required") },
+      { path: "drug-library", ...guardedPage("DrugLibraryPage", OPERATIONS_ROLES, "Staff access required") },
       { path: "admin/users", ...adminPage("ManageUsers") },
       { path: "admin/roles", ...adminPage("AccessRoles") },
       { path: "admin/audit", ...adminPage("AuditLog") },

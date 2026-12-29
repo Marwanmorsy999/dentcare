@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canUseAdvisor, filterSuggestions, suggestedQuestions } from "../ai"
+import { canUseAdvisor, cleanPlanDraft, filterSuggestions, suggestedQuestions } from "../ai"
 
 describe("AI access helpers", () => {
   it("gives every role its own starting questions", () => {
@@ -39,5 +39,31 @@ describe("AI access helpers", () => {
     expect(filterSuggestions(many, facts)).toHaveLength(8)
     expect(filterSuggestions("not an array", facts)).toEqual([])
     expect(filterSuggestions(null, facts)).toEqual([])
+  })
+
+  it("cleans an AI treatment plan draft", () => {
+    const draft = cleanPlanDraft({
+      title: "  Restorative care  ",
+      notes: "Review tooth 16.",
+      procedures: [
+        { name: "Composite filling", tooth: "16", fee: 0 },
+        { name: "", tooth: "17", fee: 100 },
+        { name: "Extraction", tooth: "", fee: -50 },
+        { name: "Crown", tooth: "36", fee: "1200.555" },
+      ],
+    })
+    expect(draft.title).toBe("Restorative care")
+    expect(draft.procedures).toEqual([
+      { name: "Composite filling", tooth: "16", fee: 0 },
+      { name: "Extraction", tooth: "To confirm", fee: 0 },
+      { name: "Crown", tooth: "36", fee: 1200.56 },
+    ])
+  })
+
+  it("caps AI plan procedures at 10 and handles junk", () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({ name: `Item ${i}`, tooth: "1", fee: 0 }))
+    expect(cleanPlanDraft({ title: "", notes: "", procedures: many }).procedures).toHaveLength(10)
+    expect(cleanPlanDraft(null)).toEqual({ title: "AI draft treatment plan", notes: "", procedures: [] })
+    expect(cleanPlanDraft({ procedures: "nope" }).procedures).toEqual([])
   })
 })

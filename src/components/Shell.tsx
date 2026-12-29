@@ -28,6 +28,7 @@ import {
   PanelLeftClose,
   Sparkles,
   Lightbulb,
+  BookOpen,
   X,
 } from "lucide-react"
 import { useTheme } from "../app/theme"
@@ -73,6 +74,7 @@ const icons = {
   stethoscope: Stethoscope,
   assistant: Sparkles,
   advisor: Lightbulb,
+  library: BookOpen,
 }
 const nav: Record<
   Role,
@@ -91,6 +93,7 @@ const nav: Record<
     { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Prescriptions", to: "/prescriptions", icon: "prescriptions" },
+    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
     { label: "Billing", to: "/billing", icon: "billing" },
     { label: "Reports", to: "/reports", icon: "reports" },
@@ -105,6 +108,7 @@ const nav: Record<
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
+    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
@@ -114,10 +118,12 @@ const nav: Record<
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
     { label: "Billing", to: "/billing", icon: "billing" },
+    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
   admin: [
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
+    { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Manage Users", to: "/admin/users", icon: "users" },
     { label: "Access & roles", to: "/admin/roles", icon: "access" },
     { label: "Audit log", to: "/admin/audit", icon: "audit" },

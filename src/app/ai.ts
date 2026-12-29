@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase"
 
-/** The two AI helpers. The server function picks what data each role may read. */
+/** AI helpers. The server function picks what data each role may read. */
 export type AiRole = "admin" | "dentist" | "hygienist" | "receptionist" | "patient"
 
 export type AssistantAnswer = {
@@ -110,4 +110,58 @@ export async function askAssistant(question: string): Promise<AssistantAnswer> {
 
 export async function fetchAdvisor(): Promise<AdvisorAnswer> {
   return supabase.invoke<AdvisorAnswer>("ai-assistant", { mode: "advisor" })
+}
+
+export type ScanReadingResult = {
+  mode: "read_scan"
+  image_type: string
+  extracted_text: string
+  findings: string
+  image_name?: string
+  notice: string
+}
+
+export type PlanDraft = {
+  title: string
+  notes: string
+  procedures: { name: string; tooth: string; fee: number }[]
+}
+
+export type PlanDraftResult = {
+  mode: "draft_plan"
+  plan: PlanDraft
+  notice: string
+}
+
+/** Reads a patient's private image with AI vision. Dentist and hygienist only. */
+export async function readScan(patientSlug: string, imageId: string): Promise<ScanReadingResult> {
+  return supabase.invoke<ScanReadingResult>("ai-assistant", { mode: "read_scan", patient_slug: patientSlug, image_id: imageId })
+}
+
+/** Asks the AI for a treatment plan draft. Dentist only. Returns 0 fees to fill in. */
+export async function draftPlan(patientSlug: string): Promise<PlanDraftResult> {
+  return supabase.invoke<PlanDraftResult>("ai-assistant", { mode: "draft_plan", patient_slug: patientSlug })
+}
+
+/** Cleans an AI plan draft before it fills the form: drops blank rows, clamps fees, caps at 10 procedures. */
+export function cleanPlanDraft(raw: unknown): PlanDraft {
+  const empty: PlanDraft = { title: "AI draft treatment plan", notes: "", procedures: [] }
+  if (!raw || typeof raw !== "object") return empty
+  const record = raw as Record<string, unknown>
+  const procedures: PlanDraft["procedures"] = []
+  for (const item of Array.isArray(record.procedures) ? record.procedures : []) {
+    if (!item || typeof item !== "object" || procedures.length >= 10) continue
+    const row = item as Record<string, unknown>
+    const name = String(row.name ?? "").trim().slice(0, 120)
+    if (!name) continue
+    const tooth = String(row.tooth ?? "").trim().slice(0, 40) || "To confirm"
+    const feeNumber = Number(row.fee)
+    const fee = Number.isFinite(feeNumber) && feeNumber > 0 ? Math.round(feeNumber * 100) / 100 : 0
+    procedures.push({ name, tooth, fee })
+  }
+  return {
+    title: String(record.title ?? "").trim().slice(0, 120) || empty.title,
+    notes: String(record.notes ?? "").trim().slice(0, 1400),
+    procedures,
+  }
 }

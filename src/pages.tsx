@@ -40,6 +40,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Sun,
   UserRound,
@@ -106,6 +107,7 @@ import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
 import { drugInfo, searchDrugs } from "./app/reference"
 import { enterAsRole, finishSignIn, isEmailNotConfirmedError, signInAndRoute } from "./app/session"
+import { cleanPlanDraft, draftPlan, readScan, type ScanReadingResult } from "./app/ai"
 import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
@@ -114,6 +116,7 @@ import { COMMON_ORDERS, CORRECTION_TAG, filterNotes, NOTE_TYPES, allergyConflict
 
 export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
 export { AssistantPage, AdvisorPage } from "./features/ai"
+export { DrugLibraryPage } from "./features/drugs"
 
 function downloadTextFile(fileName: string, content: string) {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
@@ -1837,6 +1840,31 @@ export function CreateTreatmentPlan() {
   const navigate = useNavigate()
   const patient = usePatientContext()
   const practice = usePractice()
+  const outlet = useOutletContext<{ role?: string }>()
+  const canDraftWithAi = outlet?.role === "dentist"
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiNotice, setAiNotice] = useState("")
+
+  async function draftWithAi() {
+    if (!patient || aiBusy) return
+    setError("")
+    setAiNotice("")
+    setAiBusy(true)
+    try {
+      const result = await draftPlan(patient.slug)
+      const draft = cleanPlanDraft(result.plan)
+      setTitle(draft.title)
+      setNotes(draft.notes)
+      setDraftProcedures(draft.procedures.map((item) => ({ name: item.name, tooth: item.tooth })))
+      setFees(draft.procedures.map((item) => item.fee))
+      setPlanStatus("Draft")
+      setAiNotice(result.notice + (draft.procedures.length === 0 ? " The AI did not find enough details to suggest procedures." : ""))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The AI could not draft a plan.")
+    } finally {
+      setAiBusy(false)
+    }
+  }
   const [title, setTitle] = useState("")
   const [planStatus, setPlanStatus] = useState<"Draft" | "Proposed" | "Accepted">("Draft")
   const [clinician, setClinician] = useState(patient?.clinician ?? "")
@@ -1909,9 +1937,10 @@ export function CreateTreatmentPlan() {
       <PatientHeader patient={patient} active="Treatment plan" />
       {saved && <Notice tone="success">Treatment plan saved.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
+      {aiNotice && <Notice tone="warning"><strong>AI draft plan.</strong> {aiNotice} Nothing is saved until you press Save draft or Create plan.</Notice>}
       <div className="content-grid wide-left" key={patient.slug}>
         <Card>
-          <SectionHead title="Plan details" />
+          <SectionHead title="Plan details" action={canDraftWithAi ? (aiBusy ? "Drafting…" : "Draft with AI") : undefined} onAction={canDraftWithAi ? () => void draftWithAi() : undefined} />
           <Field label="Plan title *" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Preventive and restorative care" />
           <div className="form-grid">
             <SelectField label="Plan status" value={planStatus} onChange={(event) => setPlanStatus(event.target.value as "Draft" | "Proposed" | "Accepted")}>
@@ -2233,6 +2262,18 @@ type ImagingItem = {
   date: string
   src: string
   region: string
+  storagePath?: string
+  mime?: string
+}
+
+type ScanReadingRow = {
+  id: string
+  image_name: string
+  image_type: string
+  extracted_text: string
+  findings: string
+  status: "draft" | "confirmed"
+  created_at: string
 }
 
 export function Imaging({ portal = false }: { portal?: boolean }) {
@@ -2253,6 +2294,13 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
   const [uploading, setUploading] = useState(false)
   const [loadError, setLoadError] = useState("")
   const [uploadError, setUploadError] = useState("")
+  const canReadScan = canUpload && ["dentist", "hygienist"].includes(outlet?.role ?? "")
+  const [readings, setReadings] = useState<ScanReadingRow[]>([])
+  const [readingDraft, setReadingDraft] = useState<(ScanReadingResult & { image_id: string; storage_path: string; image_name: string }) | null>(null)
+  const [readingBusy, setReadingBusy] = useState(false)
+  const [readingError, setReadingError] = useState("")
+  const [readingSaved, setReadingSaved] = useState(false)
+  const [confirmingId, setConfirmingId] = useState("")
 
   useEffect(() => {
     let cancelled = false
@@ -2267,7 +2315,16 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: row.created_at ? new Date(row.created_at).toLocaleDateString("en-GB") : "",
           src: await supabase.storage.createSignedUrl("dental-imaging", row.storage_path, 3600),
           region: "Uploaded clinical image",
+          storagePath: row.storage_path,
+          mime: row.mime_type,
         })))
+        if (clinicalStaff) {
+          try {
+            const { data: rows } = await supabase.from("scan_readings").select("id,image_name,image_type,extracted_text,findings,status,created_at")
+              .eq("patient_slug", patient.slug).order("created_at", { ascending: false }).limit(10)
+            if (!cancelled && Array.isArray(rows)) setReadings(rows as ScanReadingRow[])
+          } catch { /* readings are optional */ }
+        }
         if (!cancelled) {
           setImages(mapped)
           setImage(0)
@@ -2309,6 +2366,8 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           date: new Date().toLocaleDateString("en-GB"),
           src,
           region: "Uploaded clinical image",
+          storagePath: path,
+          mime: file.type,
         }
         setImages((current) => [next, ...current])
         setImage(0)
@@ -2321,6 +2380,59 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
     } finally {
       setUploading(false)
       if (fileInput.current) fileInput.current.value = ""
+    }
+  }
+
+  async function runReading() {
+    const selected = images[image]
+    if (!selected?.id || !canReadScan) return
+    setReadingError("")
+    setReadingSaved(false)
+    setReadingBusy(true)
+    try {
+      const result = await readScan(patient.slug, selected.id)
+      setReadingDraft({ ...result, image_id: selected.id, storage_path: selected.storagePath ?? "", image_name: selected.name })
+    } catch (error) {
+      setReadingError(error instanceof Error ? error.message : "This image could not be read.")
+    } finally {
+      setReadingBusy(false)
+    }
+  }
+
+  async function saveReading() {
+    if (!readingDraft) return
+    setReadingError("")
+    try {
+      await supabase.from("scan_readings").insert({
+        patient_slug: patient.slug,
+        image_id: readingDraft.image_id,
+        storage_path: readingDraft.storage_path,
+        image_name: readingDraft.image_name,
+        image_type: readingDraft.image_type,
+        extracted_text: readingDraft.extracted_text,
+        findings: readingDraft.findings,
+      })
+      const { data } = await supabase.from("scan_readings").select("id,image_name,image_type,extracted_text,findings,status,created_at")
+        .eq("patient_slug", patient.slug).order("created_at", { ascending: false }).limit(10)
+      if (Array.isArray(data)) setReadings(data as ScanReadingRow[])
+      setReadingDraft(null)
+      setReadingSaved(true)
+    } catch (error) {
+      setReadingError(error instanceof Error ? error.message : "The reading could not be saved.")
+    }
+  }
+
+  async function confirmReading(id: string) {
+    setConfirmingId(id)
+    setReadingError("")
+    try {
+      const user = await supabase.auth.getUser()
+      await supabase.from("scan_readings").update({ status: "confirmed", confirmed_by: user?.id ?? null, confirmed_at: new Date().toISOString() }).eq("id", id)
+      setReadings((list) => list.map((row) => row.id === id ? { ...row, status: "confirmed" } : row))
+    } catch (error) {
+      setReadingError(error instanceof Error ? error.message : "The reading could not be confirmed.")
+    } finally {
+      setConfirmingId("")
     }
   }
 
@@ -2364,6 +2476,11 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <div className="section-head">
             <h2>{images[image]?.name ?? "Image viewer"}</h2>
             {images.length > 0 && <div className="viewer-actions">
+              {canReadScan && images[image]?.id && (
+                <Button variant="secondary" disabled={readingBusy} onClick={() => void runReading()}>
+                  <Sparkles size={15} /> {readingBusy ? "Reading…" : "Read with AI"}
+                </Button>
+              )}
               <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.75, z - 0.1))}>−</button>
               <span><Search size={16} /> {Math.round(zoom * 100)}%</span>
               <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((z) => Math.min(2, z + 0.1))}>+</button>
@@ -2392,8 +2509,76 @@ function ImagingLibrary({ patient, portal = false }: { patient: Patient; portal?
           <Info label="Date" value={images[image]?.date || "Not selected"} />
           <Info label="File" value={images[image]?.name || "Not selected"} />
           <Info label="Source" value={images[image] ? "Private storage" : "No file selected"} />
+          {canReadScan && (
+            <div style={{ marginTop: 12 }}>
+              <Badge tone="gray">AI scan reading available</Badge>
+              <p className="body-copy" style={{ marginTop: 8 }}>Press “Read with AI” in the viewer to extract text and draft findings. You review and save the reading yourself.</p>
+            </div>
+          )}
         </Card>
       </div>
+      {canReadScan && (readingDraft || readingError || readingSaved) && (
+        <div style={{ marginTop: 20 }}>
+          <Card>
+            <SectionHead title="AI scan reading" />
+            {readingError && <Notice tone="danger">{readingError}</Notice>}
+            {readingSaved && !readingDraft && <Notice tone="success">Reading saved. Open the patient's treatment plan page to draft a plan from it.</Notice>}
+            {readingDraft && (
+              <>
+                <Notice tone="warning"><strong>AI draft.</strong> {readingDraft.notice}</Notice>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Image type</span>
+                    <input value={readingDraft.image_type} onChange={(event) => setReadingDraft({ ...readingDraft, image_type: event.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span>Source image</span>
+                    <input value={readingDraft.image_name} readOnly />
+                  </label>
+                </div>
+                <label className="field">
+                  <span>Extracted text (check against the image)</span>
+                  <textarea rows={3} value={readingDraft.extracted_text} onChange={(event) => setReadingDraft({ ...readingDraft, extracted_text: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Findings (AI draft — edit as needed)</span>
+                  <textarea rows={4} value={readingDraft.findings} onChange={(event) => setReadingDraft({ ...readingDraft, findings: event.target.value })} />
+                </label>
+                <div className="form-actions">
+                  <Button variant="secondary" onClick={() => setReadingDraft(null)}>Discard</Button>
+                  <Button onClick={() => void saveReading()}>Save reading</Button>
+                </div>
+              </>
+            )}
+          </Card>
+        </div>
+      )}
+      {canReadScan && readings.length > 0 && (
+        <div style={{ marginTop: 20 }}>
+          <Card>
+            <SectionHead title="Saved scan readings" />
+            <div className="stack">
+              {readings.map((row) => (
+                <div key={row.id}>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <strong>{row.image_name || "Scan"}</strong>
+                    <Badge tone={row.status === "confirmed" ? "green" : "amber"}>{row.status === "confirmed" ? "Confirmed by clinician" : "Draft"}</Badge>
+                    <small style={{ color: "var(--faint)" }}>{new Date(row.created_at).toLocaleString("en-GB")}</small>
+                  </div>
+                  {row.image_type && <p className="body-copy" style={{ margin: "6px 0 2px" }}><strong>Type:</strong> {row.image_type}</p>}
+                  {row.extracted_text && <p className="body-copy" style={{ margin: "2px 0" }}><strong>Text:</strong> {row.extracted_text}</p>}
+                  {row.findings && <p className="body-copy" style={{ margin: "2px 0" }}><strong>Findings:</strong> {row.findings}</p>}
+                  {row.status === "draft" && (
+                    <Button variant="secondary" disabled={confirmingId === row.id} onClick={() => void confirmReading(row.id)}>
+                      {confirmingId === row.id ? "Confirming…" : "Confirm as reviewed"}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
       {clinicalStaff && <InvestigationsPanel patient={patient} />}
     </>
   )
