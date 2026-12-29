@@ -116,6 +116,7 @@ export const router = createBrowserRouter([
       { path: "integrations/fohoos", Component: FohoosIntegrationPage },
       { path: "services", Component: ServicesPage },
       { path: "dashboard", ...page("Dashboard") },
+      { path: "clinic", ...guardedPage("ClinicRecordsHub", OPERATIONS_ROLES, "Staff access required") },
       { path: "patients", ...page("Patients") },
       { path: "patients/register", ...page("RegisterPatient") },
       { path: "patients/:patientId", ...page("PatientOverview") },

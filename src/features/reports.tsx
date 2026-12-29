@@ -77,7 +77,7 @@ function RevenueChart({ report, currency }: { report: Report; currency: string }
 
 const pct = (n: number) => `${Math.round(n * 100)}%`
 
-export function ReportsPage() {
+export function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const practice = usePractice()
   const { invoices, payments } = useBilling()
   const appointments = useAppointments()
@@ -111,17 +111,28 @@ export function ReportsPage() {
   const methodMax = Math.max(...report.byMethod.map((m) => m.amount), 0)
   const treatmentMax = Math.max(...report.topTreatments.map((t) => t.revenue), 0)
 
+  const exportButton = (
+    <Button variant="secondary" onClick={exportCsv} disabled={!report.hasData}>
+      <Download size={16} /> Export CSV
+    </Button>
+  )
   return (
     <>
-      <PageTitle
-        title="Reports"
-        subtitle={`${shortDate(range.from)} – ${shortDate(range.to)} · amounts in ${practice.currency}`}
-        action={
-          <Button variant="secondary" onClick={exportCsv} disabled={!report.hasData}>
-            <Download size={16} /> Export CSV
-          </Button>
-        }
-      />
+      {embedded ? (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+          <div>
+            <strong style={{ display: "block", fontSize: 15, color: "var(--ink)" }}>Reports</strong>
+            <small style={{ color: "var(--muted)" }}>{shortDate(range.from)} – {shortDate(range.to)} · amounts in {practice.currency}</small>
+          </div>
+          {exportButton}
+        </div>
+      ) : (
+        <PageTitle
+          title="Reports"
+          subtitle={`${shortDate(range.from)} – ${shortDate(range.to)} · amounts in ${practice.currency}`}
+          action={exportButton}
+        />
+      )}
       {sync.error && <Notice tone="danger">{sync.error}</Notice>}
       {sync.loading && <Notice tone="info">Loading billing data…</Notice>}
       <div className="tabs sub-tabs agenda-tabs">

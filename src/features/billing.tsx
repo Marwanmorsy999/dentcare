@@ -121,7 +121,7 @@ function InvoiceTable({ invoices, payments, showPatient = true }: { invoices: In
 
 type StatusFilter = "all" | "open" | "overdue" | InvoiceStatus
 
-export function InvoicesPage() {
+export function InvoicesPage({ embedded = false }: { embedded?: boolean } = {}) {
   usePractice()
   const sync = useBillingSync()
   const navigate = useNavigate()
@@ -159,17 +159,28 @@ export function InvoicesPage() {
   const issuedThisMonth = issued.filter((i) => i.issueDate >= monthStart && i.issueDate <= today).length
   const filtered = status !== "all" || patient || from || to || q.trim()
 
+  const newInvoiceButton = (
+    <Button onClick={() => navigate("/billing/new")}>
+      <Plus size={16} /> New invoice
+    </Button>
+  )
   return (
     <>
-      <PageTitle
-        title="Billing"
-        subtitle="Invoices and payments for the whole practice"
-        action={
-          <Button onClick={() => navigate("/billing/new")}>
-            <Plus size={16} /> New invoice
-          </Button>
-        }
-      />
+      {embedded ? (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+          <div>
+            <strong style={{ display: "block", fontSize: 15, color: "var(--ink)" }}>Billing</strong>
+            <small style={{ color: "var(--muted)" }}>Invoices and payments for the whole practice</small>
+          </div>
+          {newInvoiceButton}
+        </div>
+      ) : (
+        <PageTitle
+          title="Billing"
+          subtitle="Invoices and payments for the whole practice"
+          action={newInvoiceButton}
+        />
+      )}
       <SyncNotice sync={sync} />
       <div className="stats-grid money">
         <Stat tone="green" icon={CircleDollarSign} value={money(collectedMonth)} label="Collected this month" hint="Payments received" />

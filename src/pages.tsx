@@ -1,7 +1,7 @@
 import { InteractionChecker } from "./features/interactions"
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { BrandMark } from "./components/BrandLogo"
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from "react-router"
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router"
 import {
   OdontogramShell,
   disablePersistence,
@@ -881,6 +881,109 @@ function PatientTable({ caption }: { caption?: string }) {
         {caption ??
           `Showing ${filtered.length === 0 ? 0 : page * PAGE_SIZE + 1}–${Math.min(filtered.length, (page + 1) * PAGE_SIZE)} of ${filtered.length} matching, ${patients.length} registered`}
       </small>
+    </>
+  )
+}
+
+/** Dental records view inside the clinic hub: patients with quick links to clinical screens. */
+function DentalRecordsPanel() {
+  const [search, setSearch] = useState("")
+  const [page, setPage] = useState(0)
+  const PAGE_SIZE = 25
+  const filtered = matchPatients(patients, { search, status: "All patients", clinician: "All clinicians" })
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const shown = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+  useEffect(() => setPage(0), [search])
+  return (
+    <>
+      <div className="filter-row" style={{ gridTemplateColumns: "2fr" }}>
+        <Field
+          label="Search dental records"
+          placeholder="Name, phone, ID or date of birth"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      <div className="patient-picker">
+        {shown.map((p) => (
+          <div key={p.id} className="patient-row" style={{ cursor: "default", flexWrap: "wrap" }}>
+            <Link to={`/patients/${p.slug}`} className="patient-id" style={{ textDecoration: "none", color: "inherit" }}>
+              <span className="avatar">{p.initials}</span>
+              <span className="patient-name">
+                <strong>{p.name}</strong>
+                <small>{p.id} · Last visit {p.lastVisit || "not recorded"}</small>
+              </span>
+            </Link>
+            <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <Link className="btn btn-secondary" to={`/patients/${p.slug}/chart`} style={{ textDecoration: "none" }}>Chart</Link>
+              <Link className="btn btn-secondary" to={`/patients/${p.slug}/notes`} style={{ textDecoration: "none" }}>Notes</Link>
+              <Link className="btn btn-secondary" to={`/patients/${p.slug}/treatment-plan`} style={{ textDecoration: "none" }}>Plan</Link>
+              <Link className="btn btn-secondary" to={`/patients/${p.slug}/imaging`} style={{ textDecoration: "none" }}>Imaging</Link>
+            </span>
+          </div>
+        ))}
+      </div>
+      {filtered.length === 0 && <Notice tone="warning">No matching records found. Try a different name or ID.</Notice>}
+      {pages > 1 && (
+        <nav className="pager" aria-label="Record pages">
+          <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+          <span>Page {page + 1} of {pages}</span>
+          <Button variant="secondary" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>Next</Button>
+        </nav>
+      )}
+    </>
+  )
+}
+
+/** One page for patients, dental records, billing and reports. Tabs follow the signed-in role. */
+export function ClinicRecordsHub() {
+  const outlet = useOutletContext<{ role?: string }>()
+  const role = outlet?.role ?? ""
+  const [params, setParams] = useSearchParams()
+  const tabs = [
+    { key: "patients", label: "Patients", show: ["admin", "dentist", "hygienist", "receptionist"].includes(role) },
+    { key: "records", label: "Dental records", show: ["admin", "dentist", "hygienist"].includes(role) },
+    { key: "billing", label: "Billing", show: ["admin", "dentist", "receptionist"].includes(role) },
+    { key: "reports", label: "Reports", show: ["admin", "dentist", "hygienist"].includes(role) },
+  ].filter((tab) => tab.show)
+  const requested = params.get("tab") ?? ""
+  const active = tabs.find((tab) => tab.key === requested)?.key ?? tabs[0]?.key ?? "patients"
+  function setTab(key: string) {
+    const next = new URLSearchParams(params)
+    next.set("tab", key)
+    setParams(next, { replace: true })
+  }
+  if (tabs.length === 0) return <SimplePage title="Staff access required" backTo="/" />
+  return (
+    <>
+      <PageTitle
+        title="Patients, records & billing"
+        subtitle="Patients, dental records, billing and reports in one place"
+        action={active === "patients" ? (
+          <Link to="/patients/register" className="btn btn-primary"><Plus size={16} /> Register patient</Link>
+        ) : undefined}
+      />
+      <div className="tabs sub-tabs" role="tablist" aria-label="Clinic records sections" style={{ marginTop: 0, marginBottom: 18 }}>
+        {tabs.map((tab) => (
+          <button key={tab.key} type="button" role="tab" aria-selected={active === tab.key} className={active === tab.key ? "active" : ""} onClick={() => setTab(tab.key)}>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {active === "patients" && (
+        <Card>
+          <SectionHead title="Patient register" action={`${patients.length} patients`} />
+          <PatientTable />
+        </Card>
+      )}
+      {active === "records" && (
+        <Card>
+          <SectionHead title="Dental records" action={`${patients.length} patients`} />
+          <DentalRecordsPanel />
+        </Card>
+      )}
+      {active === "billing" && <InvoicesPage embedded />}
+      {active === "reports" && <ReportsPage embedded />}
     </>
   )
 }

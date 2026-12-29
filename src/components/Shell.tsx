@@ -88,15 +88,12 @@ const nav: Record<
   dentist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
-    { label: "Patients", to: "/patients", icon: "patients" },
+    { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Prescriptions", to: "/prescriptions", icon: "prescriptions" },
     { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
-    { label: "Billing", to: "/billing", icon: "billing" },
-    { label: "Reports", to: "/reports", icon: "reports" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
     { label: "Doctor Advisor", to: "/advisor", icon: "advisor" },
     { label: "Settings", to: "/settings", icon: "settings" },
@@ -104,9 +101,8 @@ const nav: Record<
   hygienist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
-    { label: "Patients", to: "/patients", icon: "patients" },
+    { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
@@ -115,13 +111,13 @@ const nav: Record<
   receptionist: [
     { label: "Dashboard", to: "/dashboard", icon: "dashboard" },
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
-    { label: "Patients", to: "/patients", icon: "patients" },
+    { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Billing", to: "/billing", icon: "billing" },
     { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
   ],
   admin: [
+    { label: "Clinic Records", to: "/clinic", icon: "records" },
     { label: "AI Assistant", to: "/assistant", icon: "assistant" },
     { label: "Drug Library", to: "/drug-library", icon: "library" },
     { label: "Manage Users", to: "/admin/users", icon: "users" },
@@ -327,6 +323,12 @@ export function AppShell() {
     roles: Role[]
     keywords: string
   }[] = [
+    {
+      label: "Clinic records: patients, billing, reports",
+      route: "/clinic",
+      roles: ["admin", "dentist", "hygienist", "receptionist"],
+      keywords: "patients list dental records billing invoices reports",
+    },
     {
       label: "Dashboard",
       route: "/dashboard",
