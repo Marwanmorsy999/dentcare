@@ -3855,6 +3855,11 @@ export function TreatmentTools() {
   }
   return (
     <>
+      <PageTitle
+        title="Plans & Prescriptions"
+        subtitle="Clinical care / Treatment plans, prescriptions and drug reference"
+        action={<Button variant="secondary" onClick={() => setView("prescriptions")}><FileText size={16} /> Prescriptions</Button>}
+      />
       <div className="tabs" role="tablist" aria-label="Treatment plans and prescriptions">
         <button type="button" role="tab" aria-selected={view === "plans"} className={view === "plans" ? "active" : ""} onClick={() => setView("plans")}>Treatment plans</button>
         <button type="button" role="tab" aria-selected={view === "prescriptions"} className={view === "prescriptions" ? "active" : ""} onClick={() => setView("prescriptions")}>Prescriptions</button>

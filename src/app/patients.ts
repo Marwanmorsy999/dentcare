@@ -52,6 +52,8 @@ const MONTHS = [
 export const TODAY = new Date()
 
 function parseDob(value: string) {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
   const [day, month, year] = value.split(" ")
   return new Date(Number(year), MONTHS.indexOf(month), Number(day))
 }
