@@ -1084,6 +1084,36 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
           {clinicalStaff && <PatientTimeline patient={patient} />}
         </div>
         <div className="stack">
+          {!portal && (
+            <Card>
+              <SectionHead title="Assigned clinician" />
+              <SelectField
+                label="Clinician"
+                value={draft.clinician || patient.clinician}
+                onChange={async (e) => {
+                  const clinician = e.target.value
+                  setDraft((d) => ({ ...d, clinician }))
+                  setPatientError("")
+                  setSaved(false)
+                  setSavingPatient(true)
+                  try {
+                    await updatePatient(patient.slug, { clinician })
+                    setSaved(true)
+                  } catch (error) {
+                    setPatientError(error instanceof Error ? error.message : "Patient update failed.")
+                  } finally {
+                    setSavingPatient(false)
+                  }
+                }}
+              >
+                <option value="">Not assigned</option>
+                {practice.clinicians.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </SelectField>
+              <small className="muted">Reception can assign or change the responsible clinician.</small>
+            </Card>
+          )}
           {clinicalStaff ? (
             <EmptyRecord
               patient={patient}
