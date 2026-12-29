@@ -25,9 +25,17 @@ export async function finishSignIn(): Promise<string> {
 
 /** Presentation mode: sign in as the existing account for a role, no credentials typed. */
 export async function enterAsRole(role: string): Promise<string> {
-  const result = await supabase.invoke<{ token_hash?: string; error?: string }>("presentation-login", { role })
-  if (!result?.token_hash) throw new Error(result?.error || "Presentation sign-in is not available.")
-  await supabase.auth.signInWithTokenHash(result.token_hash, false)
+  // A newer link for the same shared account cancels the last one, so try once more.
+  for (let attempt = 1; ; attempt++) {
+    const result = await supabase.invoke<{ token_hash?: string; error?: string }>("presentation-login", { role })
+    if (!result?.token_hash) throw new Error(result?.error || "Presentation sign-in is not available.")
+    try {
+      await supabase.auth.signInWithTokenHash(result.token_hash, false)
+      break
+    } catch (error) {
+      if (attempt > 1) throw error
+    }
+  }
   return finishSignIn()
 }
 

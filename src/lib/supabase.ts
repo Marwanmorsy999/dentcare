@@ -135,7 +135,7 @@ export const auth = {
     return data
   },
   async signOut() {
-    try { await request("/auth/v1/logout", { method: "POST" }) }
+    try { await request("/auth/v1/logout?scope=local", { method: "POST" }) }
     finally { writeSession(null) }
   },
   async getUser(): Promise<SupabaseUser | null> {
