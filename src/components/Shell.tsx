@@ -661,7 +661,6 @@ export function AppShell() {
             </div>
           </div>
         </header>
-        {presentationMode && <div className="demo-banner">Presentation mode. Use the menu at the top right to switch role.</div>}
         <main className="content">
           {authError && <div role="alert" className="data-error-banner">{authError} Refresh the page to retry.</div>}
           {dataError && <div role="alert" className="data-error-banner">{dataError}</div>}
