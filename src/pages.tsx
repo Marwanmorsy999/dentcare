@@ -4101,6 +4101,20 @@ export function AuthCallback() {
   )
 }
 
+let linkSignIn: Promise<unknown> | null = null
+
+/** Turns the tokens in an emailed link into a session, once, and removes them from the address bar. */
+function openEmailedLink() {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""))
+  const access = hash.get("access_token")
+  const refresh = hash.get("refresh_token")
+  if (access && refresh) {
+    window.history.replaceState(window.history.state, "", window.location.pathname)
+    linkSignIn = supabase.auth.setSession(access, refresh).catch(() => undefined)
+  }
+  return linkSignIn ?? Promise.resolve()
+}
+
 /** Sets a new password after the user opens a password-reset email link. */
 export function ResetPassword() {
   const navigate = useNavigate()
@@ -4111,7 +4125,7 @@ export function ResetPassword() {
   const [saving, setSaving] = useState(false)
   useEffect(() => {
     let active = true
-    void supabase.auth.getSession().then((session) => {
+    void openEmailedLink().then(() => supabase.auth.getSession()).then((session) => {
       if (active) setReady(Boolean(session?.user?.id))
     })
     return () => {

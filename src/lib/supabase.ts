@@ -105,7 +105,7 @@ async function request<T = unknown>(
 
 export const auth = {
   async signUp(email: string, password: string, displayName = "", emailRedirectTo?: string) {
-    const data = await request<any>("/auth/v1/signup", {
+    const data = await request<any>(`/auth/v1/signup${emailRedirectTo ? `?redirect_to=${encodeURIComponent(emailRedirectTo)}` : ""}`, {
       method: "POST",
       body: JSON.stringify({
         email: email.trim().toLowerCase(),
@@ -162,7 +162,7 @@ export const auth = {
   },
   async resetPasswordForEmail(email: string, redirectTo?: string) {
     const target = redirectTo ?? (typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined)
-    await request("/auth/v1/recover", {
+    await request(`/auth/v1/recover${target ? `?redirect_to=${encodeURIComponent(target)}` : ""}`, {
       method: "POST",
       body: JSON.stringify({ email: email.trim().toLowerCase(), ...(target ? { redirect_to: target } : {}) }),
     })
@@ -195,21 +195,8 @@ export const auth = {
     return data
   },
   async updateUser(password: string) {
-    try {
-      return await request<SupabaseUser>("/auth/v1/user", {
-        method: "POST",
-        body: JSON.stringify({ password }),
-      })
-    } catch (error) {
-      // Some GoTrue deployments accept only PUT on /user.
-      if (error instanceof Error && /405|method not allowed/i.test(error.message)) {
-        return request<SupabaseUser>("/auth/v1/user", {
-          method: "PUT",
-          body: JSON.stringify({ password }),
-        })
-      }
-      throw error
-    }
+    // GoTrue updates the signed-in user with PUT.
+    return request<SupabaseUser>("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password }) })
   },
 }
 
