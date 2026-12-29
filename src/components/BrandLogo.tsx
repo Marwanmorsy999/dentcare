@@ -1,10 +1,10 @@
 /**
- * DentCare logo. The source image lives in /public/logo.jpg.
+ * DentCare logo. The source image lives in /public/logo.png.
  */
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <img
-      src="/logo.jpg"
+      src="/logo.png"
       width={size}
       height={size}
       alt=""
