@@ -4,6 +4,7 @@ import { AppShell } from "../components/Shell"
 import Landing from "../components/LandingPage"
 import FohoosIntegrationPage from "../components/FohoosIntegrationPage"
 import ServicesPage from "../components/ServicesPage"
+import { type AppRole, CLINICAL_ROLES, SETTINGS_ROLES, hasRole } from "./access"
 
 type PagesModule = typeof import("../pages")
 type PageName = {
@@ -17,6 +18,29 @@ const page = (name: PageName) => ({
   }),
 })
 
+function RoleGuard({
+  children,
+  allowed,
+  Denied,
+  title,
+}: {
+  children: ReactNode
+  allowed: readonly AppRole[]
+  Denied: ComponentType<{ title: string; backTo: string }>
+  title: string
+}) {
+  const { role } = useOutletContext<{ role: string }>()
+  if (!hasRole(role, allowed)) {
+    return (
+      <Denied
+        title={title}
+        backTo={role === "patient" ? "/my/appointments" : role === "admin" ? "/admin/users" : "/dashboard"}
+      />
+    )
+  }
+  return <>{children}</>
+}
+
 function AdminOnly({
   children,
   Denied,
@@ -24,16 +48,11 @@ function AdminOnly({
   children: ReactNode
   Denied: ComponentType<{ title: string; backTo: string }>
 }) {
-  const { role } = useOutletContext<{ role: string }>()
-  if (role !== "admin") {
-    return (
-      <Denied
-        title="Administrator access required"
-        backTo={role === "patient" ? "/my/appointments" : "/dashboard"}
-      />
-    )
-  }
-  return <>{children}</>
+  return (
+    <RoleGuard allowed={["admin"]} Denied={Denied} title="Administrator access required">
+      {children}
+    </RoleGuard>
+  )
 }
 
 type PortalName = "PatientOverview" | "DentalChart" | "ClinicalNotes" | "Imaging"
@@ -58,6 +77,27 @@ const adminPage = (name: PageName) => ({
   },
 })
 
+const guardedPage = (name: PageName, allowed: readonly AppRole[], title: string) => ({
+  lazy: async () => {
+    const m = await import("../pages")
+    const Page = m[name] as ComponentType
+    return {
+      Component: () => (
+        <RoleGuard
+          allowed={allowed}
+          Denied={m.SimplePage as ComponentType<{ title: string; backTo: string }>}
+          title={title}
+        >
+          <Page />
+        </RoleGuard>
+      ),
+    }
+  },
+})
+
+const clinicalDenied = "Clinical access required"
+const settingsDenied = "Settings access required"
+
 const HydrateFallback = () => null
 
 export const router = createBrowserRouter([
@@ -79,32 +119,32 @@ export const router = createBrowserRouter([
       { path: "patients", ...page("Patients") },
       { path: "patients/register", ...page("RegisterPatient") },
       { path: "patients/:patientId", ...page("PatientOverview") },
-      { path: "patients/:patientId/chart", ...page("DentalChart") },
-      { path: "patients/:patientId/notes", ...page("ClinicalNotes") },
-      { path: "patients/:patientId/diagnosis", ...page("RecordDiagnosis") },
+      { path: "patients/:patientId/chart", ...guardedPage("DentalChart", CLINICAL_ROLES, clinicalDenied) },
+      { path: "patients/:patientId/notes", ...guardedPage("ClinicalNotes", CLINICAL_ROLES, clinicalDenied) },
+      { path: "patients/:patientId/diagnosis", ...guardedPage("RecordDiagnosis", CLINICAL_ROLES, clinicalDenied) },
       {
         path: "patients/:patientId/treatment-plan",
-        ...page("TreatmentPlan"),
+        ...guardedPage("TreatmentPlan", CLINICAL_ROLES, clinicalDenied),
       },
-      { path: "patients/:patientId/imaging", ...page("Imaging") },
+      { path: "patients/:patientId/imaging", ...guardedPage("Imaging", CLINICAL_ROLES, clinicalDenied) },
       { path: "patients/:patientId/billing", ...page("BillingPage") },
-      { path: "treatment-plans", ...page("TreatmentPlan") },
-      { path: "treatment-plans/new", ...page("CreateTreatmentPlan") },
+      { path: "treatment-plans", ...guardedPage("TreatmentPlan", CLINICAL_ROLES, clinicalDenied) },
+      { path: "treatment-plans/new", ...guardedPage("CreateTreatmentPlan", CLINICAL_ROLES, clinicalDenied) },
       { path: "front-desk", ...page("FrontDesk") },
       { path: "appointments", ...page("Appointments") },
       { path: "appointments/manage", ...page("ManageAppointment") },
       { path: "billing", ...page("InvoicesPage") },
       { path: "billing/new", ...page("InvoiceEditor") },
       { path: "billing/:invoiceId", ...page("InvoiceDetail") },
-      { path: "imaging", ...page("Imaging") },
-      { path: "prescriptions", ...page("Prescriptions") },
+      { path: "imaging", ...guardedPage("Imaging", CLINICAL_ROLES, clinicalDenied) },
+      { path: "prescriptions", ...guardedPage("Prescriptions", CLINICAL_ROLES, clinicalDenied) },
       { path: "clinic-tools", element: <Navigate to="/prescriptions" replace /> },
-      { path: "reports", ...page("ReportsPage") },
+      { path: "reports", ...guardedPage("ReportsPage", CLINICAL_ROLES, clinicalDenied) },
       { path: "admin/users", ...adminPage("ManageUsers") },
       { path: "admin/roles", ...adminPage("AccessRoles") },
       { path: "admin/audit", ...adminPage("AuditLog") },
       { path: "admin/settings", ...adminPage("AdministratorSettings") },
-      { path: "settings", ...page("Settings") },
+      { path: "settings", ...guardedPage("Settings", SETTINGS_ROLES, settingsDenied) },
       { path: "my/profile", ...portalPage("PatientOverview") },
       { path: "my/chart", ...portalPage("DentalChart") },
       { path: "my/notes", ...portalPage("ClinicalNotes") },

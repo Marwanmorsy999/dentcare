@@ -29,6 +29,7 @@ import {
   ClipboardList,
   ClipboardCheck,
   Clock,
+  CreditCard,
   Download,
   Eye,
   EyeOff,
@@ -123,8 +124,8 @@ function downloadTextFile(fileName: string, content: string) {
   URL.revokeObjectURL(url)
 }
 
-function tabsFor(patient: Patient) {
-  return [
+function tabsFor(patient: Patient, role?: string) {
+  const all = [
     ["Overview", `/patients/${patient.slug}`],
     ["Dental chart", `/patients/${patient.slug}/chart`],
     ["Treatment plan", `/patients/${patient.slug}/treatment-plan`],
@@ -132,6 +133,10 @@ function tabsFor(patient: Patient) {
     ["Imaging", `/patients/${patient.slug}/imaging`],
     ["Billing", `/patients/${patient.slug}/billing`],
   ] as const
+  if (role === "receptionist") {
+    return all.filter(([label]) => label === "Overview" || label === "Billing")
+  }
+  return all
 }
 
 /** Resolves the record to work in: the URL when it carries a patient id,
@@ -195,6 +200,8 @@ function PatientHeader({
   portal?: boolean
   showTabs?: boolean
 }) {
+  const outlet = useOutletContext<{ role?: string }>()
+  const role = outlet?.role
   const apptList = useAppointments()
   const nextAppt = nextAppointmentLabel(apptList, patient)
   useEffect(() => {
@@ -212,7 +219,8 @@ function PatientHeader({
         ["My treatment plan", "/my/treatment-plan"],
         ["Request appointment", "/my/request-appointment"],
       ]
-    : tabsFor(patient)
+    : tabsFor(patient, role)
+  const showAllergy = allergy && role !== "receptionist" && patient.allergies.length > 0
   return (
     <>
       <Card className="patient-strip">
@@ -247,7 +255,7 @@ function PatientHeader({
           </Link>
         )}
       </Card>
-      {allergy && patient.allergies.length > 0 && (
+      {showAllergy && (
         <div className="allergy">
           <AlertTriangle size={17} />
           <strong>ALLERGY ALERT</strong>
@@ -713,7 +721,7 @@ export function Dashboard() {
             )}
           </Card>
         )}
-        {recallList.length > 0 && (
+        {recallList.length > 0 && role !== "receptionist" && (
           <Card>
             <SectionHead title="Recall due" action={`${recallList.length} patient${recallList.length === 1 ? "" : "s"}`} />
             {recallList.slice(0, 5).map((p) => (
@@ -1065,21 +1073,38 @@ export function PatientOverview({ portal = false }: { portal?: boolean }) {
             </div>
           </Card>
           {clinicalStaff && <SnapshotCard patient={patient} records={records} />}
-          <MedicalRecordCard patient={patient} portal={portal} onSaved={() => setTick((t) => t + 1)} />
+          {(clinicalStaff || portal) && (
+            <MedicalRecordCard patient={patient} portal={portal} onSaved={() => setTick((t) => t + 1)} />
+          )}
           {clinicalStaff && <ProblemListCard patient={patient} />}
           {clinicalStaff && <DiagnosesCard patient={patient} records={records} />}
           {clinicalStaff && <VitalsCard patient={patient} />}
           {clinicalStaff && <ReferralsCard patient={patient} records={records} />}
           {clinicalStaff && <InvestigationsCard patient={patient} records={records} />}
-          {!portal && <PatientTimeline patient={patient} />}
+          {clinicalStaff && <PatientTimeline patient={patient} />}
         </div>
         <div className="stack">
+          {clinicalStaff ? (
             <EmptyRecord
               patient={patient}
               area="Clinical record"
               actionTo={`/patients/${patient.slug}/chart`}
               actionLabel="Start charting"
             />
+          ) : !portal ? (
+            <Card>
+              <SectionHead title="Operations" />
+              <Notice tone="info">Clinical records are available to clinical staff only. Use appointments or billing for front-desk tasks.</Notice>
+              <div className="form-actions">
+                <Link to={`/patients/${patient.slug}/billing`} className="btn btn-secondary">
+                  <CreditCard size={16} /> Open billing
+                </Link>
+                <Link to="/appointments" className="btn btn-secondary">
+                  <CalendarDays size={16} /> Appointments
+                </Link>
+              </div>
+            </Card>
+          ) : null}
         </div>
       </div>
     </>

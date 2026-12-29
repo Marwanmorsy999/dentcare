@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import { Check, Plus, X } from "lucide-react"
+import { useOutletContext } from "react-router"
 import { Button, Card, Field, Notice, PageTitle, SelectField } from "../components/ui"
 import { currentPosition } from "../app/notify"
 import { CURRENCIES, DAY_KEYS, DAY_NAMES, DEFAULTS, getPractice, savePractice, usePractice, type PracticeSettings } from "../app/practice"
+import { canAccessSettings } from "../app/access"
 
 const TIMES = Array.from({ length: 29 }, (_, i) => {
   const mins = 6 * 60 + i * 30
@@ -10,6 +12,8 @@ const TIMES = Array.from({ length: 29 }, (_, i) => {
 })
 
 export function PracticeSettingsPage() {
+  const outlet = useOutletContext<{ role?: string }>()
+  const canSave = canAccessSettings(outlet?.role)
   const saved = usePractice()
   const [s, setS] = useState<PracticeSettings>(saved)
   const [notice, setNotice] = useState(false)
@@ -24,6 +28,15 @@ export function PracticeSettingsPage() {
   const set = <K extends keyof PracticeSettings>(k: K, v: PracticeSettings[K]) => {
     setS((x) => ({ ...x, [k]: v }))
     setNotice(false)
+  }
+
+  if (!canSave) {
+    return (
+      <>
+        <PageTitle title="Settings" subtitle="Practice details, opening hours and defaults" />
+        <Notice tone="danger">You do not have permission to view or change practice settings.</Notice>
+      </>
+    )
   }
 
   function addClinician() {
