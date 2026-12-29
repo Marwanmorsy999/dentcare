@@ -84,9 +84,12 @@ Deno.serve(async (req) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName) {
       return json(400, { error: "A valid email and display name are required." });
     }
-    const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-      data: { display_name: displayName },
-    });
+    const password = String(body.password ?? "");
+    if (password && password.length < 10) return json(400, { error: "Use a password of at least 10 characters." });
+    // With a password the account is created ready to use, so no email has to arrive.
+    const { data: inviteData, error: inviteError } = password
+      ? await adminClient.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { display_name: displayName } })
+      : await adminClient.auth.admin.inviteUserByEmail(email, { data: { display_name: displayName } });
     if (inviteError) return json(400, { error: inviteError.message });
     const userId = inviteData.user?.id;
     if (!userId) return json(500, { error: "The invitation did not return a user id." });
@@ -98,7 +101,7 @@ Deno.serve(async (req) => {
       .single();
     if (updateError) return json(500, { error: updateError.message });
     await auditStaffChange("Staff account invited", email, `${displayName} · ${role} · ${accountStatus}`);
-    return json(200, { profile, invited: true });
+    return json(200, { profile, invited: !password });
   }
 
   if (body.action === "update") {
@@ -110,9 +113,20 @@ Deno.serve(async (req) => {
       return json(400, { error: "You cannot disable or demote your own administrator account." });
     }
     const displayName = String(body.displayName ?? "").trim();
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const password = String(body.password ?? "");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(400, { error: "Enter a valid email address." });
+    if (password && password.length < 10) return json(400, { error: "Use a password of at least 10 characters." });
+    if (email || password) {
+      const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(userId, {
+        ...(email ? { email, email_confirm: true } : {}),
+        ...(password ? { password } : {}),
+      });
+      if (authUpdateError) return json(400, { error: authUpdateError.message });
+    }
     const { data: profile, error } = await adminClient
       .from("user_profiles")
-      .update({ ...(displayName ? { display_name: displayName } : {}), role, account_status: accountStatus })
+      .update({ ...(displayName ? { display_name: displayName } : {}), ...(email ? { email } : {}), role, account_status: accountStatus })
       .eq("id", userId)
       .select("id,email,display_name,role,account_status")
       .single();

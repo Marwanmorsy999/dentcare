@@ -2413,6 +2413,7 @@ export function ManageUsers() {
     lastActive: "Not signed in yet",
   })
   const [isCreating, setIsCreating] = useState(false)
+  const [newPassword, setNewPassword] = useState("")
   const [notice, setNotice] = useState<{
     tone: "success" | "info" | "danger"
     message: string
@@ -2485,9 +2486,10 @@ export function ManageUsers() {
   })
   const activeCount = allUsers.filter((user) => user.status === "Active").length
   const disabledCount = allUsers.length - activeCount
-  const isDirty = isCreating || JSON.stringify(draft) !== JSON.stringify(selectedUser)
+  const isDirty = isCreating || newPassword !== "" || JSON.stringify(draft) !== JSON.stringify(selectedUser)
 
   function selectUser(user: AdminUser) {
+    setNewPassword("")
     setSelectedId(user.id)
     setDraft({ ...user })
     setIsCreating(false)
@@ -2495,6 +2497,7 @@ export function ManageUsers() {
   }
 
   function createUser() {
+    setNewPassword("")
     setSelectedId("")
     setDraft({
       id: `usr-${Date.now()}`,
@@ -2511,6 +2514,7 @@ export function ManageUsers() {
   }
 
   function cancelChanges() {
+    setNewPassword("")
     if (isCreating) {
       const fallback = allUsers[0]
       if (fallback) {
@@ -2544,7 +2548,9 @@ export function ManageUsers() {
       const accountStatus = draft.status === "Disabled" ? "disabled" : draft.status === "Pending" ? "pending" : "active"
       const result = await supabase.invoke<{ profile: any; invited: boolean }>("manage-staff", {
         action: isCreating ? "invite" : "update",
-        ...(isCreating ? { email: normalizedEmail } : { userId: draft.id }),
+        ...(isCreating ? {} : { userId: draft.id }),
+        email: normalizedEmail,
+        ...(newPassword ? { password: newPassword } : {}),
         displayName: normalizedName,
         role: dbRole[draft.role],
         accountStatus,
@@ -2568,7 +2574,8 @@ export function ManageUsers() {
         setDraft({ ...selected })
       }
       setIsCreating(false)
-      setNotice({ tone: "success", message: result.invited ? `Invitation sent to ${normalizedEmail}.` : `${normalizedName}'s account was updated.` })
+      setNewPassword("")
+      setNotice({ tone: "success", message: result.invited ? `Invitation sent to ${normalizedEmail}.` : `${normalizedName}'s account was saved.` })
       return
     } catch (err: any) {
       setNotice({ tone: "danger", message: err?.message || "Could not save the account." })
@@ -2707,6 +2714,17 @@ export function ManageUsers() {
             placeholder="name@practice.example"
             onChange={(event) => {
               setDraft((current) => ({ ...current, email: event.target.value }))
+              setNotice(null)
+            }}
+          />
+          <Field
+            label={isCreating ? "Password (leave empty to email an invite)" : "New password (leave empty to keep)"}
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            placeholder="At least 10 characters"
+            onChange={(event) => {
+              setNewPassword(event.target.value)
               setNotice(null)
             }}
           />
