@@ -84,7 +84,6 @@ const nav: Record<
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Clinic tools", to: "/clinic-tools", icon: "treatments" },
     { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Prescriptions", to: "/prescriptions", icon: "prescriptions" },
@@ -98,7 +97,6 @@ const nav: Record<
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Clinic tools", to: "/clinic-tools", icon: "treatments" },
     { label: "Dental Records", to: "/patients", icon: "records" },
     { label: "Treatment Plans", to: "/treatment-plans", icon: "treatments" },
     { label: "Imaging", to: "/imaging", icon: "imaging" },
@@ -108,8 +106,8 @@ const nav: Record<
     { label: "Front desk", to: "/front-desk", icon: "appointments" },
     { label: "Patients", to: "/patients", icon: "patients" },
     { label: "Appointments", to: "/appointments", icon: "appointments" },
-    { label: "Clinic tools", to: "/clinic-tools", icon: "treatments" },
     { label: "Billing", to: "/billing", icon: "billing" },
+    { label: "Drug reference", to: "/prescriptions", icon: "prescriptions" },
     { label: "Settings", to: "/settings", icon: "settings" },
   ],
   admin: [
@@ -364,6 +362,12 @@ export function AppShell() {
       keywords: "xray bitewing periapical",
     },
     {
+      label: "Prescriptions and drug reference",
+      route: "/prescriptions",
+      roles: ["dentist", "hygienist", "receptionist"],
+      keywords: "medication interaction checker formulary drugs",
+    },
+    {
       label: "Manage users",
       route: "/admin/users",
       roles: ["admin"],
@@ -371,7 +375,7 @@ export function AppShell() {
     },
     {
       label: "Access & roles",
-      route: "/admin/access",
+      route: "/admin/roles",
       roles: ["admin"],
       keywords: "permissions role matrix dentist hygienist receptionist",
     },

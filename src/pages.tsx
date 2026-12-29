@@ -1,7 +1,7 @@
 import { InteractionChecker } from "./features/interactions"
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { BrandMark } from "./components/BrandLogo"
-import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router"
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from "react-router"
 import {
   OdontogramShell,
   disablePersistence,
@@ -33,7 +33,6 @@ import {
   Eye,
   EyeOff,
   FileText,
-  Image as ImageIcon,
   Lock,
   Mail,
   Moon,
@@ -70,7 +69,7 @@ import {
   useAppointments,
 } from "./app/appointments"
 import { money, usePractice } from "./app/practice"
-import { addDays, dayLabel, longDate, parseISODate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
+import { addDays, dayLabel, longDate, timeOfDay as timeOfDayFor, todayISO, useNow } from "./app/clock"
 import {
   ADMIN_DATA_EVENT,
   adminRoles,
@@ -104,14 +103,13 @@ import {
 import { InvoiceDetail, InvoiceEditor, InvoicesPage, PatientInvoices } from "./features/billing"
 import { ReportsPage } from "./features/reports"
 import { MedicalRecordCard, NoteEntry, PatientTimeline, ProblemListCard, SoapForm, VitalsCard, useProblems, useVitals, type NoteView } from "./features/clinical"
-import { drugInfo } from "./app/reference"
-import { enterAsRole, signInAndRoute } from "./app/session"
+import { drugInfo, searchDrugs } from "./app/reference"
+import { enterAsRole, finishSignIn, isEmailNotConfirmedError, signInAndRoute } from "./app/session"
 import { PRESENTATION_ROLES, presentationMode } from "./app/demo"
 import { DiagnosesCard, IcdPicker, InvestigationsCard, InvestigationsPanel, ReferralsCard, SitePicker, SnapshotCard, usePatientRecords } from "./features/records"
 import { type IcdEntry } from "./app/icd"
 import { recallDue } from "./app/frontdesk"
 import { COMMON_ORDERS, CORRECTION_TAG, filterNotes, NOTE_TYPES, allergyConflicts, correctionMap, decodeHistory, doseAlerts, duplicateAlerts, encodeFindings, encodeHistory, entryTime, interactionAlerts, parseAllergyLines, toneForTag, vitalsSummary, type RxAlert, type Soap } from "./app/clinical"
-import { balanceOf, isOverdue, useBilling, useBillingSync } from "./app/billing"
 
 export { InvoiceDetail, InvoiceEditor, InvoicesPage, ReportsPage }
 
@@ -203,7 +201,7 @@ function PatientHeader({
     if (portal) return
     // Who opened which record is written by the database; failures must never block care.
     Promise.resolve(supabase.rpc("log_record_access", { p_slug: patient.slug, p_area: active })).catch(() => undefined)
-  }, [patient.slug, portal])
+  }, [patient.slug, active, portal])
   const tabs: readonly (readonly [string, string])[] = portal
     ? [
         ["Overview", "/my/profile"],
@@ -332,27 +330,57 @@ function StatCard({
 
 export function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { isDark, toggleTheme } = useTheme()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [authError, setAuthError] = useState("")
+  const [needsConfirmation, setNeedsConfirmation] = useState(false)
+  const [resendNotice, setResendNotice] = useState("")
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [remember, setRemember] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const passwordReset = Boolean((location.state as { passwordReset?: boolean } | null)?.passwordReset)
+  const coolingDown = resendCooldown > 0
+  useEffect(() => {
+    if (!coolingDown) return
+    const timer = window.setInterval(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [coolingDown])
+  async function resendConfirmationEmail() {
+    setResendNotice("")
+    if (!email.trim()) {
+      setResendNotice("Enter your email address first.")
+      return
+    }
+    try {
+      await supabase.auth.resendConfirmation(email.trim())
+      setResendNotice("Confirmation email sent. Check your inbox and spam folder.")
+      setResendCooldown(60)
+    } catch (err: any) {
+      setResendNotice(err?.message || "Could not resend the confirmation email.")
+    }
+  }
   async function logIn(emailArg = email, passwordArg = password, asRole?: string) {
     setAuthError("")
+    setNeedsConfirmation(false)
+    setResendNotice("")
     setSubmitting(true)
     try {
       navigate(asRole ? await enterAsRole(asRole) : await signInAndRoute(emailArg, passwordArg, remember))
     } catch (err: any) {
-      setAuthError(err?.message || "Sign in failed.")
+      const message = err?.message || "Sign in failed."
+      setAuthError(message)
+      setNeedsConfirmation(!asRole && isEmailNotConfirmedError(message))
     } finally {
       setSubmitting(false)
     }
   }
   async function requestPasswordReset() {
     setAuthError("")
+    setNeedsConfirmation(false)
     setResetSent(false)
     if (!email.trim()) {
       setAuthError("Enter your email address first.")
@@ -440,11 +468,25 @@ export function Login() {
           </span>
           <h2>Welcome back</h2>
           <p>Sign in to your DentCare workspace.</p>
+          {passwordReset && (
+            <Notice tone="success">Your password has been updated. Sign in with your new password.</Notice>
+          )}
           {resetSent && (
             <Notice tone="success">
               Password reset instructions were sent to {email}.
             </Notice>
           )}
+          {needsConfirmation && (
+            <Notice tone="warning">
+              <strong>Confirm your email before signing in.</strong> We sent a confirmation link to {email}. Check your inbox and spam folder, open the link, then sign in.
+              <div className="form-actions" style={{ marginTop: 10 }}>
+                <Button type="button" variant="secondary" disabled={coolingDown} onClick={() => void resendConfirmationEmail()}>
+                  <Mail size={16} /> {coolingDown ? `Resend available in ${resendCooldown}s` : "Resend confirmation email"}
+                </Button>
+              </div>
+            </Notice>
+          )}
+          {resendNotice && <Notice tone={/sent/i.test(resendNotice) && !/could not|enter your email/i.test(resendNotice) ? "success" : "danger"}>{resendNotice}</Notice>}
           <label className="field">
             <span>Email address</span>
             <span className="with-icon">
@@ -550,15 +592,10 @@ export function Dashboard() {
     .sort((a, b) => a.time.localeCompare(b.time))
   const nextToday = todays.find((a) => a.status !== "Completed" && a.time >= hm)
   const pending = requestsOf(list)
-  const billing = useBilling()
-  useBillingSync()
-  const unpaidInvoices = billing.invoices.filter((i) => i.state === "issued" && balanceOf(i, billing.payments) > 0).length
-  const overdueInvoices = billing.invoices.filter((i) => isOverdue(i, billing.payments, today)).length
   const canSeePlans = ["admin", "dentist", "hygienist"].includes(role)
   const accepted = useAcceptedPlans(canSeePlans)
   const planCount = accepted.length
   const recallList = recallDue(patients, list)
-  const recallsDue = recallList.length
   // Who is coming in today and what the clinician should know before they sit down.
   const clinicalRole = ["admin", "dentist", "hygienist"].includes(role)
   const prep = clinicalRole
@@ -578,15 +615,6 @@ export function Dashboard() {
         }))
     : []
   const flagged = prep.filter((row) => row.allergies || row.alert || row.noHistory)
-  // Booked visits for the coming week, so a quiet or crowded day is obvious.
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const iso = addDays(today, i)
-    const count = list.filter(
-      (a) => a.date === iso && (a.status === "Scheduled" || a.status === "Confirmed" || a.status === "Completed"),
-    ).length
-    return { iso, count }
-  })
-  const weekMax = Math.max(1, ...week.map((d) => d.count))
 
   return (
     <>
@@ -613,13 +641,6 @@ export function Dashboard() {
         />
       </div>
       <div className="stats-grid">
-        <StatCard
-          icon={Users}
-          value={String(patients.length)}
-          label="Registered patients"
-          hint={`${patients.filter((p) => p.status === "Active").length} active`}
-          tone="blue"
-        />
         <StatCard
           icon={CalendarDays}
           value={String(todays.length)}
@@ -666,39 +687,6 @@ export function Dashboard() {
               <span>Book appointment</span>
               <ChevronRight />
             </Link>
-            <Link to="/treatment-plans/new">
-              <FileText />
-              <span>Create treatment plan</span>
-              <ChevronRight />
-            </Link>
-            <Link to="/imaging">
-              <ImageIcon />
-              <span>Open imaging</span>
-              <ChevronRight />
-            </Link>
-          </div>
-        </Card>
-        <Card>
-          <SectionHead title="Waiting on reception" action="Manage" actionTo="/appointments" />
-          <div className="follow">
-            <b>{pending.length}</b>
-            <span>Booking requests awaiting review</span>
-          </div>
-          {canSeePlans && (
-            <div className="follow">
-              <b>{accepted.length}</b>
-              <span>Accepted plans to schedule</span>
-            </div>
-          )}
-          <div className="follow">
-            <b>{recallsDue}</b>
-            <span>Recall appointments due</span>
-          </div>
-          <div className="follow">
-            <b>{unpaidInvoices}</b>
-            <span>
-              Invoices with a balance{overdueInvoices ? ` · ${overdueInvoices} overdue` : ""}
-            </span>
           </div>
         </Card>
         {clinicalRole && (
@@ -725,18 +713,6 @@ export function Dashboard() {
             )}
           </Card>
         )}
-        <Card className={clinicalRole ? "" : "span-2"}>
-          <SectionHead title="Next 7 days" action="Open schedule" actionTo="/appointments" />
-          <div className="week-bars">
-            {week.map((d, i) => (
-              <Link key={d.iso} to="/appointments" className={i === 0 ? "today" : ""}>
-                <b>{d.count}</b>
-                <span className="bar" style={{ height: `${Math.max(4, (d.count / weekMax) * 70)}px` }} />
-                <small>{i === 0 ? "Today" : parseISODate(d.iso).toLocaleDateString("en-GB", { weekday: "short" })}</small>
-              </Link>
-            ))}
-          </div>
-        </Card>
         {recallList.length > 0 && (
           <Card>
             <SectionHead title="Recall due" action={`${recallList.length} patient${recallList.length === 1 ? "" : "s"}`} />
@@ -3491,6 +3467,7 @@ export function Prescriptions() {
   const navigate = useNavigate()
   const outlet = useOutletContext<{ role?: string; name?: string }>()
   const canIssue = ["admin", "dentist"].includes(outlet?.role ?? "")
+  const canViewRx = ["admin", "dentist", "hygienist"].includes(outlet?.role ?? "")
   const practice = usePractice()
   const [items, setItems] = useState<Prescription[]>([])
   const [form, setForm] = useState({
@@ -3510,8 +3487,10 @@ export function Prescriptions() {
   const [rxLimit, setRxLimit] = useState(25)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [cancelReason, setCancelReason] = useState("")
+  const [drugQuery, setDrugQuery] = useState("")
+  const drugMatches = useMemo(() => searchDrugs(drugQuery), [drugQuery])
   const chosen = patients.find((item) => item.slug === form.patientSlug)
-  const conflicts = chosen ? allergyConflicts(form.medication, chosen.allergies) : []
+  const checkerPatient = chosen ? { name: chosen.name, allergies: chosen.allergies, medicalHistory: chosen.medicalHistory } : undefined
   const buildAlerts = (patient: Patient | undefined): RxAlert[] => {
     if (!patient || !form.medication.trim()) return []
     return [
@@ -3528,6 +3507,10 @@ export function Prescriptions() {
   useEffect(() => setOverride(false), [form.patientSlug, form.medication, form.dosage, form.frequency])
 
   useEffect(() => {
+    if (!canViewRx) {
+      setLoading(false)
+      return
+    }
     let cancelled = false
     async function load() {
       try {
@@ -3555,7 +3538,7 @@ export function Prescriptions() {
     }
     void load()
     return () => { cancelled = true }
-  }, [])
+  }, [canViewRx])
 
   function setField(key: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -3645,8 +3628,34 @@ export function Prescriptions() {
 
   return (
     <>
-      <PageTitle title="Prescriptions" subtitle="Prescriptions / Issue and review medication" action={<Button variant="secondary" onClick={() => navigate("/patients")}><Users size={16} /> Patients</Button>} />
-      <InteractionChecker />
+      <PageTitle title="Prescriptions" subtitle="Prescriptions / Drug reference, safety checks and medication" action={<Button variant="secondary" onClick={() => navigate("/patients")}><Users size={16} /> Patients</Button>} />
+      <InteractionChecker patient={checkerPatient} />
+      <Card>
+        <SectionHead title="Drug reference" action={drugQuery.trim() ? `${drugMatches.length} found` : "Starter list"} />
+        <Field label="Search medicines" value={drugQuery} onChange={(e) => setDrugQuery(e.target.value)} placeholder="Generic name, brand, group or caution" />
+        {drugMatches.length === 0 ? (
+          <Notice tone="info">No matching medicine in the quick reference. Check your local formulary or the BNF.</Notice>
+        ) : (
+          <div className="stack">
+            {drugMatches.map((info) => (
+              <aside className="rx-ref" key={info.title} aria-label={`Reference: ${info.title}`}>
+                <h4>{info.title} <small style={{ display: "inline", fontWeight: 400 }}>· {info.group}</small></h4>
+                <dl>
+                  <dt>Usual use</dt><dd>{info.usual}</dd>
+                  <dt>Avoid if</dt><dd>{info.avoid}</dd>
+                  <dt>Cautions</dt><dd>{info.cautions}</dd>
+                </dl>
+                <small>Quick reference only. Confirm against your formulary or the BNF.</small>
+                {canIssue && (
+                  <div className="form-actions" style={{ marginTop: 8 }}>
+                    <Button variant="secondary" onClick={() => setField("medication", info.title)}>Use in prescription</Button>
+                  </div>
+                )}
+              </aside>
+            ))}
+          </div>
+        )}
+      </Card>
       {error && <Notice tone="danger">{error}</Notice>}
       {saved && <Notice tone="success">Prescription saved to the patient record.</Notice>}
       {canIssue ? (
@@ -3728,8 +3737,17 @@ export function Prescriptions() {
             <Button disabled={saving || !form.patientSlug || !form.medication.trim() || !form.dosage.trim() || (blocking.length > 0 && !override)} onClick={() => void issue()}><Check size={16} /> {saving ? "Saving…" : "Issue prescription"}</Button>
           </div>
         </Card>
-      ) : <Notice tone="info">Prescription issue and edit permissions are restricted to dentists and administrators.</Notice>}
-      <Card>
+      ) : (
+        <Card>
+          <SectionHead title="Patient safety check" />
+          <SelectField label="Patient to check" value={form.patientSlug} onChange={(e) => setField("patientSlug", e.target.value)}>
+            <option value="">Select a patient</option>
+            {patients.map((patient) => <option key={patient.slug} value={patient.slug}>{patient.name} · {patient.id}</option>)}
+          </SelectField>
+          <Notice tone="info">Prescription issue and edit permissions are restricted to dentists and administrators. The drug reference and interaction checker above are available to all staff.</Notice>
+        </Card>
+      )}
+      {canViewRx && <Card>
         <SectionHead title="Issued prescriptions" action={`${items.length} total`} />
         {loading ? <Notice tone="info">Loading prescriptions…</Notice> :
           items.length === 0 ? <Notice tone="info">No prescriptions have been issued.</Notice> : (
@@ -3774,7 +3792,7 @@ export function Prescriptions() {
             <Button variant="secondary" onClick={() => setRxLimit(rxLimit + 25)}>Show 25 more ({items.length - rxLimit} older)</Button>
           </div>
         )}
-      </Card>
+      </Card>}
     </>
   )
 }
@@ -3788,14 +3806,34 @@ export function RegisterAccount() {
   })
   const [error, setError] = useState("")
   const [success, setSuccess] = useState(false)
+  const [resendNotice, setResendNotice] = useState("")
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [submitting, setSubmitting] = useState(false)
+  const coolingDown = resendCooldown > 0
+  useEffect(() => {
+    if (!coolingDown) return
+    const timer = window.setInterval(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [coolingDown])
 
   function setField(key: keyof typeof form) {
     return (value: string) => setForm((prev) => ({ ...prev, [key]: value }))
   }
 
+  async function resendConfirmationEmail() {
+    setResendNotice("")
+    try {
+      await supabase.auth.resendConfirmation(form.email.trim())
+      setResendNotice("Confirmation email sent. Check your inbox and spam folder.")
+      setResendCooldown(60)
+    } catch (err: any) {
+      setResendNotice(err?.message || "Could not resend the confirmation email.")
+    }
+  }
+
   async function submit() {
     setError("")
+    setResendNotice("")
     if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
       setError("Please fill in all fields.")
       return
@@ -3810,7 +3848,7 @@ export function RegisterAccount() {
     }
     setSubmitting(true)
     try {
-      await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim())
+      await supabase.auth.signUp(form.email.trim(), form.password, form.name.trim(), window.location.origin + "/auth/callback")
       setSuccess(true)
     } catch (err: any) {
       setError(err?.message || "Registration failed.")
@@ -3882,9 +3920,20 @@ export function RegisterAccount() {
             Create a patient account. Staff access is provisioned only by an administrator.
           </p>
           {success ? (
-            <Notice tone="success">
-              Your patient account has been created. Complete any email confirmation requested by the practice, then sign in. Staff roles cannot be self-assigned.
-            </Notice>
+            <>
+              <Notice tone="success">
+                Your patient account has been created. Check your inbox and spam folder for the confirmation email, open the link, then sign in. Staff roles cannot be self-assigned.
+              </Notice>
+              <div className="form-actions">
+                <Button type="button" variant="secondary" disabled={coolingDown} onClick={() => void resendConfirmationEmail()}>
+                  <Mail size={16} /> {coolingDown ? `Resend available in ${resendCooldown}s` : "Resend confirmation email"}
+                </Button>
+              </div>
+              {resendNotice && <Notice tone={/sent/i.test(resendNotice) && !/could not/i.test(resendNotice) ? "success" : "danger"}>{resendNotice}</Notice>}
+              <p style={{ textAlign: "center", fontSize: 12.5 }}>
+                <Link to="/login" className="text-link">Go to sign in</Link>
+              </p>
+            </>
           ) : (
             <>
               {error && <Notice tone="danger">{error}</Notice>}
@@ -3919,6 +3968,131 @@ export function RegisterAccount() {
           <span>Access is restricted and activity is logged.</span>
           <span>DentCare © {new Date().getFullYear()}</span>
         </footer>
+      </section>
+    </div>
+  )
+}
+
+/** Completes email confirmation and magic-link sign-ins opened from an email. */
+export function AuthCallback() {
+  const navigate = useNavigate()
+  const [error, setError] = useState("")
+  useEffect(() => {
+    let active = true
+    async function complete() {
+      try {
+        const query = new URLSearchParams(window.location.search)
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""))
+        const accessToken = hash.get("access_token")
+        const refreshToken = hash.get("refresh_token")
+        const tokenHash = query.get("token_hash")
+        const type = query.get("type") ?? "email"
+        const code = query.get("code")
+        if (accessToken && refreshToken) {
+          await supabase.auth.setSession(accessToken, refreshToken)
+        } else if (tokenHash) {
+          await supabase.auth.verifyOtp(tokenHash, type)
+        } else if (code) {
+          await supabase.auth.verifyOtp(code, "email")
+        } else {
+          throw new Error("This confirmation or sign-in link is incomplete. Request a fresh email or sign in with your password.")
+        }
+        if (!active) return
+        navigate(await finishSignIn(), { replace: true })
+      } catch (err: any) {
+        if (active) setError(err?.message || "We could not complete this sign-in link.")
+      }
+    }
+    void complete()
+    return () => {
+      active = false
+    }
+  }, [navigate])
+  return (
+    <div className="login-page">
+      <section className="login-form-wrap">
+        <div className="login-form" role="status">
+          <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
+          <h2>{error ? "Sign-in link could not be used" : "Confirming your email…"}</h2>
+          {error ? (
+            <>
+              <Notice tone="danger">{error} Sign in with your email and password, or request a fresh confirmation email.</Notice>
+              <p><Link to="/login" className="text-link">Return to sign in</Link></p>
+            </>
+          ) : (
+            <p>One moment while we open your DentCare workspace.</p>
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+/** Sets a new password after the user opens a password-reset email link. */
+export function ResetPassword() {
+  const navigate = useNavigate()
+  const [password, setPassword] = useState("")
+  const [confirm, setConfirm] = useState("")
+  const [error, setError] = useState("")
+  const [ready, setReady] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let active = true
+    void supabase.auth.getSession().then((session) => {
+      if (active) setReady(Boolean(session?.user?.id))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+  async function submit() {
+    setError("")
+    if (password.length < 10) {
+      setError("Password must be at least 10 characters.")
+      return
+    }
+    if (password !== confirm) {
+      setError("The two passwords do not match.")
+      return
+    }
+    setSaving(true)
+    try {
+      await supabase.auth.updateUser(password)
+      await supabase.auth.signOut().catch(() => undefined)
+      navigate("/login", { replace: true, state: { passwordReset: true } })
+    } catch (err: any) {
+      setError(err?.message || "Password could not be updated.")
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="login-page">
+      <section className="login-form-wrap">
+        <form className="login-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+          <span className="mobile-brand"><BrandMark size={30} />DentCare</span>
+          <h2>Set a new password</h2>
+          {ready === null ? (
+            <p role="status">Checking your reset link…</p>
+          ) : !ready ? (
+            <>
+              <Notice tone="danger">This reset link is not active. Open the link from your password reset email first.</Notice>
+              <p><Link to="/login" className="text-link">Return to sign in</Link></p>
+            </>
+          ) : (
+            <>
+              {error && <Notice tone="danger">{error}</Notice>}
+              <Field label="New password *" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" />
+              <Field label="Confirm new password *" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat your new password" />
+              <Button type="submit" className="wide" disabled={saving}>
+                <Check size={16} /> {saving ? "Saving…" : "Update password"}
+              </Button>
+              <p style={{ textAlign: "center", fontSize: 12.5 }}>
+                <Link to="/login" className="text-link">Back to sign in</Link>
+              </p>
+            </>
+          )}
+        </form>
       </section>
     </div>
   )

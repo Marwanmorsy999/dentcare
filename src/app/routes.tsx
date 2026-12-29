@@ -63,6 +63,8 @@ const HydrateFallback = () => null
 export const router = createBrowserRouter([
   { path: "/login", HydrateFallback, ...page("Login") },
   { path: "/register", HydrateFallback, ...page("RegisterAccount") },
+  { path: "/auth/callback", HydrateFallback, ...page("AuthCallback") },
+  { path: "/reset-password", HydrateFallback, ...page("ResetPassword") },
   {
     path: "/",
     Component: AppShell,
@@ -96,7 +98,7 @@ export const router = createBrowserRouter([
       { path: "billing/:invoiceId", ...page("InvoiceDetail") },
       { path: "imaging", ...page("Imaging") },
       { path: "prescriptions", ...page("Prescriptions") },
-      { path: "clinic-tools", lazy: async () => ({ Component: (await import("../features/clinictools")).ClinicTools }) },
+      { path: "clinic-tools", element: <Navigate to="/prescriptions" replace /> },
       { path: "reports", ...page("ReportsPage") },
       { path: "admin/users", ...adminPage("ManageUsers") },
       { path: "admin/roles", ...adminPage("AccessRoles") },

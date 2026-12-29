@@ -555,7 +555,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0 }
 
 
 /* ── DASHBOARD ─────────────────────────────────────────── */
-.stats-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 18px; margin-bottom: 22px }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin-bottom: 22px }
 .stat {
   display: flex; gap: 15px; align-items: center;
   background: var(--panel); border: 1px solid var(--border-soft);
@@ -1622,12 +1622,6 @@ a.table-row > span { min-width: 0 }
 .prep-row time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 40px }
 .prep-row strong { font-size: 13px; color: var(--ink) }
 .prep-row .prep-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto }
-.week-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; height: 120px }
-.week-bars a { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; color: inherit; text-decoration: none }
-.week-bars .bar { width: 100%; max-width: 38px; min-height: 4px; border-radius: 6px 6px 2px 2px; background: var(--tint-line) }
-.week-bars a.today .bar { background: var(--blue) }
-.week-bars b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink) }
-.week-bars small { font-size: 11px; color: var(--muted) }
 .rx-conflict { margin: 12px 0 }
 .rx-conflict label { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; font-weight: 600 }
 
@@ -1771,6 +1765,3 @@ a.table-row > span { min-width: 0 }
 .login-email > summary { cursor: pointer; text-align: center; padding: 8px; }
 
 .session-toast { position: fixed; z-index: 1000; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 420px; margin: 0 auto; padding: 14px 16px; border-radius: 14px; background: #0c2e31; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.3); cursor: pointer; }
-.clinic-tools { display: grid; gap: 24px; }
-.clinic-tools section { display: grid; gap: 8px; }
-.clinic-tools article { padding: 10px 12px; border: 1px solid rgba(128,128,128,.3); border-radius: 10px; }

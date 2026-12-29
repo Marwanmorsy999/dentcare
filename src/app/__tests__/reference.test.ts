@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ICD_CODES, TEETH, findIcd, isValidSite, searchIcd } from "../icd"
-import { DRUG_INFO, drugInfo } from "../reference"
+import { DRUG_INFO, drugInfo, searchDrugs } from "../reference"
 import { COMMON_ORDERS } from "../clinical"
 
 describe("ICD search", () => {
@@ -53,5 +53,24 @@ describe("drug reference", () => {
   })
   it("has complete entries", () => {
     for (const d of DRUG_INFO) for (const v of [d.usual, d.avoid, d.cautions, d.title, d.group]) expect(v.length).toBeGreaterThan(5)
+  })
+  it("covers the dental medicines from the drugs table", () => {
+    for (const name of ["azithromycin", "aspirin", "lidocaine", "articaine", "warfarin", "fluconazole", "nystatin"])
+      expect(drugInfo(name), name).toBeDefined()
+  })
+})
+
+describe("searchDrugs", () => {
+  it("returns a starter list for an empty query and nothing for nonsense", () => {
+    expect(searchDrugs("")).toHaveLength(8)
+    expect(searchDrugs("   ")).toHaveLength(8)
+    expect(searchDrugs("zzzzqqq")).toEqual([])
+  })
+  it("matches generics, brands, groups and cautions in a stable order", () => {
+    expect(searchDrugs("WARFARIN")[0].title).toBe("Warfarin")
+    expect(searchDrugs("zithromax")[0].title).toBe("Azithromycin")
+    expect(searchDrugs("local anaesthetic").map((d) => d.title)).toEqual(["Lidocaine", "Articaine"])
+    expect(searchDrugs("stain")[0].title).toBe("Chlorhexidine mouthwash")
+    expect(searchDrugs("warfarin").map((d) => d.title)).toEqual(searchDrugs("warfarin").map((d) => d.title))
   })
 })

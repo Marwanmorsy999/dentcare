@@ -6,8 +6,13 @@ export function landingPathFor(role: string) {
   return r === "patient" ? "/my/appointments" : r === "admin" ? "/admin/users" : "/dashboard"
 }
 
+/** Supabase rejects sign-in for unverified accounts with this message. */
+export function isEmailNotConfirmedError(message: string): boolean {
+  return /email not confirmed/i.test(message)
+}
+
 /** Confirms the signed-in account is active and returns where its role lands. */
-async function finishSignIn(): Promise<string> {
+export async function finishSignIn(): Promise<string> {
   const session = await supabase.auth.getSession()
   if (!session?.user?.id) throw new Error("Could not verify your sign-in session.")
   const { data } = await supabase.from("user_profiles").select("role,account_status").eq("id", session.user.id).single()

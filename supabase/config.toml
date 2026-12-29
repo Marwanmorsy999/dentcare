@@ -24,9 +24,16 @@ pop3_port = 54326
 [auth]
 enabled = true
 site_url = "http://localhost:8443"
-additional_redirect_urls = ["http://127.0.0.1:8443"]
+additional_redirect_urls = ["http://localhost:8443", "http://127.0.0.1:8443", "https://dentcare.vercel.app"]
 jwt_expiry = 3600
 enable_signup = true
+
+# The live Supabase Dashboard must match these settings: configure the Site URL and
+# Redirect URLs (including https://dentcare.vercel.app/auth/callback and
+# https://dentcare.vercel.app/reset-password), and enable email confirmations under
+# Authentication → Providers → Email. Local development keeps confirmations off here.
+# [auth.email]
+# enable_confirmations = true
 
 [functions.manage-staff]
 verify_jwt = true
