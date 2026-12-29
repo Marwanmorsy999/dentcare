@@ -373,7 +373,7 @@ export function AdvisorPage() {
         />
         <div className="ai-draft" role="status">
           <Lightbulb size={17} aria-hidden="true" />
-          <span><strong>AI draft.</strong> {notice || "The treating dentist must review this."} Nothing changes until you open the record and save it yourself.</span>
+          <span>{notice || "AI draft. The treating dentist must review this."} Nothing changes until you open the record and save it yourself.</span>
         </div>
         {!loading && !error && (
           <div className="ai-stats">
