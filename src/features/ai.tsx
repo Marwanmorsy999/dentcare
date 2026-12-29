@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useOutletContext } from "react-router"
-import { ArrowRight, Lightbulb, RefreshCw, Send, ShieldCheck, Sparkles } from "lucide-react"
+import { ArrowRight, CheckCircle2, Lightbulb, RefreshCw, Send, ShieldCheck, Sparkles, XCircle } from "lucide-react"
 import { PageTitle } from "../components/ui"
 import { askAssistant, canUseAdvisor, fetchAdvisor, suggestedQuestions, type AdvisorSuggestion, type AssistantAnswer } from "../app/ai"
 
@@ -64,6 +64,11 @@ const AI_STYLES = `
   border-radius: 16px 16px 5px 16px; background: var(--blue); border-color: var(--blue);
   color: var(--on-accent); box-shadow: 0 6px 16px -10px rgba(14, 97, 99, .6);
 }
+.ai-results { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ai-result { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; line-height: 1.5; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-2); max-width: 640px; }
+.ai-result svg { flex-shrink: 0; margin-top: 2px; }
+.ai-result.ok { background: var(--green-bg); border-color: var(--green-line); color: var(--green-ink); }
+.ai-result.fail { background: var(--red-bg); border-color: var(--red-line); color: var(--red-ink); }
 .ai-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; align-items: center; }
 .ai-meta small { font-size: 11.5px; color: var(--faint); }
 .ai-typing { display: inline-flex; gap: 5px; align-items: center; padding: 3px 0; }
@@ -249,6 +254,16 @@ export function AssistantPage() {
                     <span className="ai-avatar"><Sparkles size={15} aria-hidden="true" /></span>
                     <div>
                       <div className="ai-bubble"><p>{turn.answer}</p></div>
+                      {turn.results && turn.results.length > 0 && (
+                        <div className="ai-results">
+                          {turn.results.map((result, i) => (
+                            <div key={i} className={`ai-result ${result.ok ? "ok" : "fail"}`}>
+                              {result.ok ? <CheckCircle2 size={14} aria-hidden="true" /> : <XCircle size={14} aria-hidden="true" />}
+                              <span>{result.message}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <div className="ai-meta"><small>{turn.notice}</small></div>
                     </div>
                   </div>

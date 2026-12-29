@@ -3,9 +3,16 @@ import { supabase } from "../lib/supabase"
 /** AI helpers. The server function picks what data each role may read. */
 export type AiRole = "admin" | "dentist" | "hygienist" | "receptionist" | "patient"
 
+export type AssistantActionResult = {
+  type: string
+  ok: boolean
+  message: string
+}
+
 export type AssistantAnswer = {
   mode: "assistant"
   answer: string
+  results?: AssistantActionResult[]
   used: string[]
   notice: string
 }
@@ -32,23 +39,23 @@ const QUESTIONS: Record<AiRole, string[]> = {
   admin: [
     "How many staff accounts exist for each role?",
     "Which invoices are overdue right now?",
+    "Set Gloves stock to 20",
     "Which stock items are at or below the reorder level?",
-    "What changed in the audit log recently?",
   ],
   dentist: [
     "Which accepted treatment plans are not scheduled yet?",
-    "Which of my patients have no visit in the last 12 months?",
-    "Which patients have allergies or alerts I should check first?",
+    "Book a 30 minute follow-up for Youssef Gaber tomorrow at 10:00",
+    "Add a clinical note for Youssef Gaber: reviewed today, no new complaints",
     "Which lab orders are due soon?",
   ],
   hygienist: [
     "Which patients have allergies or alerts?",
+    "Add a clinical note for Youssef Gaber: oral hygiene reviewed",
     "What were the latest clinical notes?",
-    "Which patients have no visit in the last 12 months?",
     "Which lab orders are due soon?",
   ],
   receptionist: [
-    "Who is booked in the next few days?",
+    "Book a 30 minute appointment for Youssef Gaber tomorrow at 10:00",
     "Which appointments are still waiting for a request review?",
     "Which invoices are overdue right now?",
     "Which stock items are low?",
@@ -57,7 +64,7 @@ const QUESTIONS: Record<AiRole, string[]> = {
     "When is my next appointment?",
     "What is my balance?",
     "What treatment plans are published for me?",
-    "Which payments did I make recently?",
+    "Request an appointment next Monday at 10:00",
   ],
 }
 
