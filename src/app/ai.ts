@@ -58,6 +58,7 @@ const QUESTIONS: Record<AiRole, string[]> = {
     "When is my next appointment?",
     "What is my balance?",
     "What treatment plans are published for me?",
+    "What allergies and medicines are on my record?",
     "Request an appointment next Monday at 10:00",
   ],
 }

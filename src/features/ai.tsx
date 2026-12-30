@@ -10,7 +10,7 @@ const ROLE_NOTE: Record<string, string> = {
   admin: "You can ask about staff, patients, clinical records, billing, stock and lab orders, and ask the assistant to do tasks for you.",
   dentist: "You can ask about your patients, clinical records, plans, schedule, billing, stock and lab orders, and ask the assistant to do tasks for you.",
   receptionist: "You can ask about demographics, appointments, billing and stock. Clinical notes and medical history are not available to receptionists.",
-  patient: "You can ask about your own appointments, treatment plans, invoices and payments.",
+  patient: "You can ask about your own appointments, treatment plans, clinical notes, allergies, medicines, invoices and payments.",
 }
 
 const AI_STYLES = `
