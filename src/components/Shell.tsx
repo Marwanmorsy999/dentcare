@@ -110,7 +110,6 @@ const nav: Record<
     { label: "Access & roles", to: "/admin/roles", icon: "access" },
     { label: "Audit log", to: "/admin/audit", icon: "audit" },
     { label: "Settings", to: "/admin/settings", icon: "settings" },
-    { label: "AI assistant", to: "/assistant", icon: "treatments" },
   ],
   patient: [
     { label: "My dental chart", to: "/my/chart", icon: "records" },
