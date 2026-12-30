@@ -239,6 +239,7 @@ export const router = createBrowserRouter([
       { path: "billing/new", ...billingPage("InvoiceEditor") },
       { path: "billing/:invoiceId", ...billingPage("InvoiceDetail") },
       { path: "imaging", ...clinicalPage("Imaging") },
+      { path: "assistant", lazy: async () => ({ Component: (await import("../features/assistant")).Assistant }) },
       { path: "prescriptions", element: <Navigate to={prescriptionsTo} replace /> },
       { path: "clinic-tools", element: <Navigate to={prescriptionsTo} replace /> },
       { path: "reports", ...clinicalPage("ReportsPage") },
